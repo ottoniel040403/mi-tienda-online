@@ -55,3 +55,16 @@ button,input,textarea{font:inherit}button{cursor:pointer}.cart-button{cursor:poi
 .admin-tabs{flex-wrap:wrap}.stock-adjust-input{width:76px;min-width:0;padding:8px;border:1px solid #dce5dc;border-radius:7px}.category-manager-form{display:flex;align-items:end;gap:12px;padding:18px;background:#f6f8f5;border-radius:12px;margin:18px 0}.category-manager-form label{flex:1}.category-manager-form input{width:100%;margin-top:7px;padding:12px;border:1px solid #dce5dc;border-radius:8px}.category-manager-form .save-product{white-space:nowrap}.admin-product-row{flex-wrap:wrap}@media(max-width:650px){.category-manager-form{display:grid}.category-manager-form .save-product{width:100%}.stock-adjust-input{width:65px}}
 
 .order-filters{display:grid;grid-template-columns:1fr minmax(170px,240px);gap:12px;margin:16px 0}.order-filters input,.order-filters select{width:100%;min-width:0;padding:12px;border:1px solid #dfe7df;border-radius:8px;background:white;font:inherit;color:#18352e}@media(max-width:600px){.order-filters{grid-template-columns:1fr}}
+
+/* FASE 6: gestión y asignación de repartidores */
+.driver-form{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;padding:18px;background:#f6f8f5;border-radius:12px;margin:16px 0 22px}
+.driver-form label,.driver-preview-label{display:flex;flex-direction:column;gap:7px;color:#3e5a4e;font-size:12px;font-weight:700}
+.driver-form input,.assignment-row select,.driver-preview-label select{width:100%;padding:12px;border:1px solid #dfe7df;border-radius:8px;background:white;color:#18352e;font:14px 'DM Sans',sans-serif}
+.driver-form .save-product{margin:0;white-space:nowrap}
+.driver-assignment{border-top:1px solid #e8eee8;margin-top:25px;padding-top:22px}
+.assignment-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 0;border-top:1px solid #edf0ec}
+.assignment-row>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.assignment-row b{font-size:12px;color:#25483c}.assignment-row small,.driver-empty{font-size:11px;color:#809087}
+.assignment-row select{max-width:220px}.driver-preview-label{max-width:360px;margin-bottom:14px}
+@media(max-width:700px){.driver-form{grid-template-columns:1fr}.driver-form .save-product{width:100%}.assignment-row{align-items:stretch;flex-direction:column}.assignment-row select{max-width:none}.driver-preview-label{max-width:none}}
+
