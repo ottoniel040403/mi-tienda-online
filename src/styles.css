@@ -68,3 +68,6 @@ button,input,textarea{font:inherit}button{cursor:pointer}.cart-button{cursor:poi
 .assignment-row select{max-width:220px}.driver-preview-label{max-width:360px;margin-bottom:14px}
 @media(max-width:700px){.driver-form{grid-template-columns:1fr}.driver-form .save-product{width:100%}.assignment-row{align-items:stretch;flex-direction:column}.assignment-row select{max-width:none}.driver-preview-label{max-width:none}}
 
+/* Fase 7: rutas, entregas, efectivo y configuración */
+.route-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.route-actions a{color:white;text-decoration:none}.route-actions span{font-size:13px;color:#53675e}.admin-orders .order-card label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#29483e;font-size:13px;font-weight:600}.admin-orders .order-card label input{border:1px solid #dce5dc;border-radius:8px;padding:12px;font:inherit}.admin-orders .order-card .save-product{margin-top:10px}.admin-tabs{flex-wrap:wrap}.admin-tabs button{white-space:nowrap}.admin-orders .order-card>small{display:block;margin-top:8px;color:#64766d}
+
