@@ -7,6 +7,8 @@ import {
   ShieldCheck
 } from "lucide-react";
 
+import ProductCatalog from "./ProductCatalog";
+
 const categories = [
   "Alimentos",
   "Bebidas",
@@ -18,95 +20,122 @@ const categories = [
 
 export default function Home() {
   return (
-    <main>
-      <header className="header">
-        <div className="brand">
-          <span className="brand-icon">T</span>
+    <main className="store-container">
+
+      <header className="store-header">
+        <div className="logo-area">
+          <span className="logo-icon">T</span>
           <div>
-            <strong>Tienda Online</strong>
+            <h1>
+              Tienda <span>Online</span>
+            </h1>
             <small>Todo lo que necesitas</small>
           </div>
         </div>
 
-        <button className="icon-button" aria-label="Menú">
-          <Menu />
-        </button>
+        <div className="header-actions">
+          <button className="icon-button" aria-label="Menú">
+            <Menu size={20} />
+          </button>
 
-        <button className="cart-button">
-          <ShoppingCart size={20} />
-          <span>Carrito</span>
-        </button>
+          <button className="icon-button cart-button">
+            <ShoppingCart size={20} />
+            <span>Carrito</span>
+          </button>
+        </div>
       </header>
 
-      <section className="search-area">
+      <section className="catalog-controls">
         <div className="search-box">
           <Search size={20} />
           <input
             type="search"
             placeholder="¿Qué producto estás buscando?"
+            aria-label="Buscar productos"
           />
         </div>
       </section>
 
-      <section className="hero">
+      <section className="hero-section">
         <div className="hero-content">
-          <span className="hero-label">TU TIENDA DE CONFIANZA</span>
-          <h1>Todo lo que necesitas, en un solo lugar.</h1>
+          <span className="hero-label">
+            TU TIENDA DE CONFIANZA
+          </span>
+
+          <h2>
+            Todo lo que necesitas, en un solo lugar.
+          </h2>
+
           <p>
             Alimentos, bebidas, limpieza y productos
             para tu hogar.
           </p>
+
           <a href="#categorias" className="hero-button">
             Explorar productos
           </a>
         </div>
+
+        <div className="hero-image" aria-hidden="true">
+          🛍️
+        </div>
       </section>
 
-      <section id="categorias" className="section">
+      <section id="categorias" className="catalog-section">
         <div className="section-heading">
-          <div>
-            <span className="eyebrow">NUESTRO CATÁLOGO</span>
-            <h2>Compra por categoría</h2>
-          </div>
+          <span className="eyebrow">
+            NUESTRO CATÁLOGO
+          </span>
+          <h2>Compra por categoría</h2>
+          <p>Encuentra todo lo que necesitas.</p>
         </div>
 
-        <div className="categories">
+        <div className="category-list">
           {categories.map((category) => (
             <button
-              className="category-card"
+              className="category-button"
               key={category}
+              type="button"
             >
               {category}
-              <span>Explorar →</span>
             </button>
           ))}
         </div>
       </section>
 
+      <ProductCatalog />
+
       <section className="benefits">
-        <div>
-          <Truck />
-          <strong>Entrega a domicilio</strong>
-          <span>Recibe tus compras en casa.</span>
+        <div className="benefit">
+          <Truck size={28} />
+          <div>
+            <strong>Entrega a domicilio</strong>
+            <small>Recibe tus compras en casa.</small>
+          </div>
         </div>
 
-        <div>
-          <Clock />
-          <strong>Pedidos fáciles</strong>
-          <span>Reserva tus productos en minutos.</span>
+        <div className="benefit">
+          <Clock size={28} />
+          <div>
+            <strong>Pedidos fáciles</strong>
+            <small>Reserva tus productos en minutos.</small>
+          </div>
         </div>
 
-        <div>
-          <ShieldCheck />
-          <strong>Pago al recibir</strong>
-          <span>Paga en efectivo cuando llegue.</span>
+        <div className="benefit">
+          <ShieldCheck size={28} />
+          <div>
+            <strong>Pago al recibir</strong>
+            <small>Paga en efectivo cuando llegue.</small>
+          </div>
         </div>
       </section>
 
-      <footer>
+      <footer className="store-footer">
         <strong>Tienda Online</strong>
         <p>Gracias por confiar en nosotros.</p>
       </footer>
+
     </main>
   );
 }
