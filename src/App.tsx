@@ -48,6 +48,7 @@ type Order = {
   address: string;
   locality: string;
   references: string;
+  deliveryInstructions: string;
   contactMethod: string;
   deliveryDate: string;
   items: { productId: string; name: string; quantity: number; unitPrice: number; unitCost: number }[];
@@ -154,7 +155,7 @@ export default function App() {
   const [orderSearch, setOrderSearch] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [customerForm, setCustomerForm] = useState({
-    customerName: "", phone: "", address: "", locality: "", references: "", contactMethod: "WhatsApp"
+    customerName: "", phone: "", address: "", locality: "", references: "", deliveryInstructions: "", contactMethod: "WhatsApp"
   });
   const [productForm, setProductForm] = useState<Product>({
     id: "", name: "", category: CATEGORIES[0], description: "", price: 0,
@@ -225,7 +226,7 @@ export default function App() {
       createdAt: new Date().toISOString(), customerName: customerForm.customerName.trim(),
       phone: customerForm.phone.trim(), address: customerForm.address.trim(),
       locality: customerForm.locality.trim(), references: customerForm.references.trim(),
-      contactMethod: customerForm.contactMethod, deliveryDate: nextDeliveryDate(settings.cutoff, settings.timezone),
+      deliveryInstructions: customerForm.deliveryInstructions.trim(), contactMethod: customerForm.contactMethod, deliveryDate: nextDeliveryDate(settings.cutoff, settings.timezone),
       items, subtotal, shipping: Number(settings.shipping || 0), total,
       paymentMethod: "Efectivo al recibir", status: "Nuevo", driverId: "",
       customerCode: Math.floor(100000 + Math.random() * 900000).toString(),
@@ -245,13 +246,14 @@ export default function App() {
       `Nombre: ${order.customerName}`, `Teléfono: ${order.phone}`,
       `Dirección: ${order.address}, ${order.locality}`,
       `Referencias: ${order.references || "Ninguna"}`,
+      `Instrucciones de entrega: ${order.deliveryInstructions || "Ninguna"}`,
       `Entrega estimada: ${order.deliveryDate}`,
       "Pago: efectivo al recibir."
     ].join("\n");
     setCart([]);
     setCheckoutOpen(false);
     setCartOpen(false);
-    setCustomerForm({ customerName: "", phone: "", address: "", locality: "", references: "", contactMethod: "WhatsApp" });
+    setCustomerForm({ customerName: "", phone: "", address: "", locality: "", references: "", deliveryInstructions: "", contactMethod: "WhatsApp" });
     notify(`Reserva ${order.number} registrada en este dispositivo.`);
     if (settings.whatsapp.trim()) {
       const number = settings.whatsapp.replace(/\D/g, "");
@@ -456,20 +458,21 @@ export default function App() {
         </aside>
       </div>}
 
-      {checkoutOpen && <div className="modal-wrap"><div className="modal">
-        <div className="modal-heading"><div><span className="eyebrow">ÚLTIMO PASO</span><h2>Datos de entrega</h2></div><button className="icon-button" onClick={() => setCheckoutOpen(false)}><X /></button></div>
-        <p className="muted">El pago se realiza en efectivo al recibir el pedido.</p>
+      {checkoutOpen && createPortal(<div className="modal-wrap checkout-modal-wrap"><div className="modal">
+        <div className="modal-heading"><div><span className="eyebrow">ÚLTIMO PASO</span><h2>Finalizar reserva</h2></div><button className="icon-button" onClick={() => setCheckoutOpen(false)}><X /></button></div>
+        <p className="muted">Completa los datos para que podamos llevarte tu pedido.</p>
         <div className="form-grid">
-          <label className="field">Nombre y apellidos<input value={customerForm.customerName} onChange={e => setCustomerForm({ ...customerForm, customerName: e.target.value })} /></label>
-          <label className="field">Teléfono<input type="tel" value={customerForm.phone} onChange={e => setCustomerForm({ ...customerForm, phone: e.target.value })} /></label>
-          <label className="field full-field">Dirección completa<input value={customerForm.address} onChange={e => setCustomerForm({ ...customerForm, address: e.target.value })} /></label>
-          <label className="field">Localidad / municipio<input value={customerForm.locality} onChange={e => setCustomerForm({ ...customerForm, locality: e.target.value })} /></label>
-          <label className="field">Método de contacto<select value={customerForm.contactMethod} onChange={e => setCustomerForm({ ...customerForm, contactMethod: e.target.value })}><option>WhatsApp</option><option>Llamada</option><option>SMS</option></select></label>
-          <label className="field full-field">Referencias e instrucciones<textarea value={customerForm.references} onChange={e => setCustomerForm({ ...customerForm, references: e.target.value })} /></label>
+          <label className="field">Nombre y apellidos<input required autoComplete="name" value={customerForm.customerName} onChange={e => setCustomerForm({ ...customerForm, customerName: e.target.value })} /></label>
+          <label className="field">Número de teléfono<input required type="tel" autoComplete="tel" value={customerForm.phone} onChange={e => setCustomerForm({ ...customerForm, phone: e.target.value })} /></label>
+          <label className="field full-field">Dirección completa<input required autoComplete="street-address" value={customerForm.address} onChange={e => setCustomerForm({ ...customerForm, address: e.target.value })} /></label>
+          <label className="field">Localidad / municipio<input required autoComplete="address-level2" value={customerForm.locality} onChange={e => setCustomerForm({ ...customerForm, locality: e.target.value })} /></label>
+          <label className="field">¿Cómo prefieres que te contactemos?<select value={customerForm.contactMethod} onChange={e => setCustomerForm({ ...customerForm, contactMethod: e.target.value })}><option>WhatsApp</option><option>Llamada</option><option>SMS</option></select></label>
+          <label className="field full-field">Referencias para encontrar tu dirección<textarea placeholder="Ej.: casa azul, portón negro, al lado de..." value={customerForm.references} onChange={e => setCustomerForm({ ...customerForm, references: e.target.value })} /></label>
+          <label className="field full-field">Instrucciones especiales para el repartidor<textarea placeholder="Ej.: llamar al llegar, dejar el pedido en la puerta..." value={customerForm.deliveryInstructions} onChange={e => setCustomerForm({ ...customerForm, deliveryInstructions: e.target.value })} /></label>
         </div>
-        <div className="checkout-summary"><span>Total a pagar al recibir</span><b>{money(total, settings.currency)}</b><small>Fecha estimada: {nextDeliveryDate(settings.cutoff, settings.timezone)}</small></div>
+        <div className="checkout-summary"><span>Forma de pago</span><b>Efectivo al recibir</b><small>No se realiza ningún cobro por internet.</small><span>Total del pedido a entregar</span><b>{money(total, settings.currency)}</b><small>Entrega estimada: {nextDeliveryDate(settings.cutoff, settings.timezone)}</small></div>
         <button className="primary full" onClick={submitReservation}>Confirmar reserva</button>
-      </div></div>}
+      </div></div>, document.body)}
 
       {adminOpen && <div className="admin-shell">
         <aside className="admin-sidebar">
@@ -527,7 +530,7 @@ export default function App() {
               {!filteredOrders.length && <div className="empty-state">No hay pedidos que coincidan.</div>}</div>
             {selectedOrder && <div className="admin-card order-detail">
               <div className="card-heading"><h3>{selectedOrder.number}</h3><button onClick={() => setSelectedOrder(null)}><X size={18} /></button></div>
-              <p><b>{selectedOrder.customerName}</b> · {selectedOrder.phone}</p><p>{selectedOrder.address}, {selectedOrder.locality}</p><p>Referencias: {selectedOrder.references || "Ninguna"}</p><p>Fecha solicitada: {selectedOrder.deliveryDate} · Pago: efectivo al recibir</p>
+              <p><b>{selectedOrder.customerName}</b> · {selectedOrder.phone}</p><p>{selectedOrder.address}, {selectedOrder.locality}</p><p>Referencias: {selectedOrder.references || "Ninguna"}</p><p>Instrucciones de entrega: {selectedOrder.deliveryInstructions || "Ninguna"}</p><p>Fecha solicitada: {selectedOrder.deliveryDate} · Pago: efectivo al recibir</p>
               <ul>{selectedOrder.items.map((item, i) => <li key={i}>{item.quantity} × {item.name} — {money(item.quantity * item.unitPrice, settings.currency)}</li>)}</ul>
               <h3>Total: {money(selectedOrder.total, settings.currency)}</h3>
               <div className="form-grid">
@@ -616,6 +619,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
