@@ -1,5 +1,13 @@
 import { useMemo, useState } from "react";
-import { Search, ShoppingCart, Plus, Check } from "lucide-react";
+import {
+  Search,
+  ShoppingCart,
+  Plus,
+  Minus,
+  Trash2,
+  X,
+  Check
+} from "lucide-react";
 
 const categories = [
   "Todos",
@@ -26,6 +34,7 @@ export default function ProductCatalog() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("Todos");
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [showCart, setShowCart] = useState(false);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -40,26 +49,73 @@ export default function ProductCatalog() {
     });
   }, [search, category]);
 
+  const cartItems = products.filter(
+    (product) => (cart[product.id] || 0) > 0
+  );
+
   const cartCount = Object.values(cart).reduce(
     (total, quantity) => total + quantity,
     0
   );
 
-  const cartTotal = products.reduce(
+  const cartTotal = cartItems.reduce(
     (total, product) =>
-      total + product.price * (cart[product.id] || 0),
+      total + product.price * cart[product.id],
     0
   );
 
   function addToCart(id: number) {
-    setCart((current) => ({
-      ...current,
-      [id]: (current[id] || 0) + 1
-    }));
+    const product = products.find((item) => item.id === id);
+
+    if (!product) return;
+
+    setCart((current) => {
+      const currentQuantity = current[id] || 0;
+
+      if (currentQuantity >= product.stock) {
+        return current;
+      }
+
+      return {
+        ...current,
+        [id]: currentQuantity + 1
+      };
+    });
+  }
+
+  function decreaseQuantity(id: number) {
+    setCart((current) => {
+      const quantity = current[id] || 0;
+
+      if (quantity <= 1) {
+        const updated = { ...current };
+        delete updated[id];
+        return updated;
+      }
+
+      return {
+        ...current,
+        [id]: quantity - 1
+      };
+    });
+  }
+
+  function removeFromCart(id: number) {
+    setCart((current) => {
+      const updated = { ...current };
+      delete updated[id];
+      return updated;
+    });
+  }
+
+  function clearCart() {
+    setCart({});
+    setShowCart(false);
   }
 
   return (
     <section className="catalog-section" id="catalogo">
+
       <div className="catalog-heading">
         <div>
           <span className="catalog-eyebrow">NUESTRO CATÁLOGO</span>
@@ -67,10 +123,15 @@ export default function ProductCatalog() {
           <p>Encuentra lo que necesitas para tu día a día.</p>
         </div>
 
-        <div className="catalog-cart">
+        <button
+          type="button"
+          className="catalog-cart"
+          onClick={() => setShowCart(!showCart)}
+          aria-label="Abrir carrito"
+        >
           <ShoppingCart size={21} />
           <span>{cartCount}</span>
-        </div>
+        </button>
       </div>
 
       <div className="catalog-search">
@@ -107,41 +168,62 @@ export default function ProductCatalog() {
 
       {filteredProducts.length > 0 ? (
         <div className="product-grid">
-          {filteredProducts.map((product) => (
-            <article className="product-card" key={product.id}>
-              <div className="product-image">
-                <span>{product.icon}</span>
-                {product.stock <= 6 && (
-                  <small className="low-stock">Pocas unidades</small>
-                )}
-              </div>
+          {filteredProducts.map((product) => {
+            const quantity = cart[product.id] || 0;
+            const available = product.stock - quantity;
 
-              <div className="product-information">
-                <span className="product-category">
-                  {product.category}
-                </span>
-                <h4>{product.name}</h4>
-                <p>{product.description}</p>
+            return (
+              <article className="product-card" key={product.id}>
+                <div className="product-image">
+                  <span>{product.icon}</span>
 
-                <div className="product-bottom">
-                  <strong>${product.price.toFixed(2)}</strong>
-                  <button
-                    type="button"
-                    onClick={() => addToCart(product.id)}
-                    disabled={product.stock <= 0}
-                    aria-label={`Añadir ${product.name} al carrito`}
-                  >
-                    {cart[product.id] ? (
-                      <Check size={17} />
-                    ) : (
-                      <Plus size={17} />
-                    )}
-                    {cart[product.id] ? cart[product.id] : "Añadir"}
-                  </button>
+                  {available <= 6 && available > 0 && (
+                    <small className="low-stock">
+                      Pocas unidades
+                    </small>
+                  )}
+
+                  {available === 0 && (
+                    <small className="low-stock">
+                      Límite alcanzado
+                    </small>
+                  )}
                 </div>
-              </div>
-            </article>
-          ))}
+
+                <div className="product-information">
+                  <span className="product-category">
+                    {product.category}
+                  </span>
+
+                  <h4>{product.name}</h4>
+                  <p>{product.description}</p>
+
+                  <div className="product-bottom">
+                    <strong>${product.price.toFixed(2)}</strong>
+
+                    <button
+                      type="button"
+                      onClick={() => addToCart(product.id)}
+                      disabled={available <= 0}
+                      aria-label={`Añadir ${product.name} al carrito`}
+                    >
+                      {quantity > 0 ? (
+                        <Check size={17} />
+                      ) : (
+                        <Plus size={17} />
+                      )}
+
+                      {available <= 0
+                        ? "Máximo"
+                        : quantity > 0
+                          ? quantity
+                          : "Añadir"}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       ) : (
         <div className="catalog-empty">
@@ -157,9 +239,156 @@ export default function ProductCatalog() {
             <strong>{cartCount} artículos en el carrito</strong>
             <span>Total provisional: ${cartTotal.toFixed(2)}</span>
           </div>
-          <span className="cart-summary-icon">
+
+          <button
+            type="button"
+            className="cart-summary-icon"
+            onClick={() => setShowCart(!showCart)}
+            aria-label="Ver carrito"
+          >
             <ShoppingCart size={20} />
-          </span>
+          </button>
+        </div>
+      )}
+
+      {showCart && (
+        <div
+          style={{
+            marginTop: "20px",
+            padding: "20px",
+            background: "#ffffff",
+            border: "1px solid #e5eae6",
+            borderRadius: "14px",
+            boxShadow: "0 5px 20px rgba(0,0,0,0.06)"
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "10px",
+              marginBottom: "18px"
+            }}
+          >
+            <h3 style={{ margin: 0 }}>Tu carrito de compras</h3>
+
+            <button
+              type="button"
+              onClick={() => setShowCart(false)}
+              aria-label="Cerrar carrito"
+              style={{
+                border: 0,
+                background: "transparent",
+                cursor: "pointer"
+              }}
+            >
+              <X size={22} />
+            </button>
+          </div>
+
+          {cartItems.length === 0 ? (
+            <p>Tu carrito está vacío.</p>
+          ) : (
+            <>
+              {cartItems.map((product) => (
+                <div
+                  key={product.id}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "12px",
+                    padding: "14px 0",
+                    borderBottom: "1px solid #edf0ed"
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong>{product.icon} {product.name}</strong>
+                    <p style={{ margin: "5px 0", color: "#647067" }}>
+                      ${product.price.toFixed(2)} por unidad
+                    </p>
+                    <strong>
+                      ${(product.price * cart[product.id]).toFixed(2)}
+                    </strong>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "9px"
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => decreaseQuantity(product.id)}
+                      aria-label={`Disminuir ${product.name}`}
+                    >
+                      <Minus size={16} />
+                    </button>
+
+                    <strong>{cart[product.id]}</strong>
+
+                    <button
+                      type="button"
+                      onClick={() => addToCart(product.id)}
+                      disabled={cart[product.id] >= product.stock}
+                      aria-label={`Aumentar ${product.name}`}
+                    >
+                      <Plus size={16} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(product.id)}
+                      aria-label={`Eliminar ${product.name}`}
+                      style={{
+                        color: "#bd3535",
+                        border: 0,
+                        background: "transparent"
+                      }}
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  marginTop: "20px",
+                  fontSize: "18px"
+                }}
+              >
+                <strong>Subtotal</strong>
+                <strong>${cartTotal.toFixed(2)}</strong>
+              </div>
+
+              <p style={{ color: "#69756d", fontSize: "13px" }}>
+                El costo de entrega se calculará durante la reserva.
+              </p>
+
+              <button
+                type="button"
+                onClick={clearCart}
+                style={{
+                  width: "100%",
+                  padding: "12px",
+                  marginTop: "12px",
+                  border: "1px solid #d9dfda",
+                  borderRadius: "9px",
+                  background: "#fff",
+                  color: "#a33232",
+                  cursor: "pointer"
+                }}
+              >
+                Vaciar carrito
+              </button>
+            </>
+          )}
         </div>
       )}
 
