@@ -1,6 +1,13 @@
 {
-  "$schema":"node_modules/wrangler/config-schema.json",
-  "name":"mi-tienda-online",
-  "compatibility_date":"2026-12-20",
-  "assets":{"directory":"./dist","not_found_handling":"single-page-application"}
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mi-tienda-online",
+  "compatibility_date": "2026-12-20",
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tienda-online",
+      "database_id": "0c6935a3-558a-4b20-b10e-d08e5c7d2ae2"
+    }
+  ]
 }
