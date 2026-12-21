@@ -7,7 +7,11 @@ import {
   Clock,
   Truck,
   Plus,
-  Minus
+  Minus,
+  X,
+  Trash2,
+  ArrowRight,
+  PackageCheck
 } from "lucide-react";
 import "./App.css";
 
@@ -21,54 +25,12 @@ type Product = {
 };
 
 const products: Product[] = [
-  {
-    id: 1,
-    name: "Arroz",
-    description: "Arroz de consumo diario",
-    price: 2.50,
-    category: "Alimentos",
-    emoji: "🍚"
-  },
-  {
-    id: 2,
-    name: "Leche",
-    description: "Leche para toda la familia",
-    price: 3.25,
-    category: "Alimentos",
-    emoji: "🥛"
-  },
-  {
-    id: 3,
-    name: "Agua",
-    description: "Agua embotellada",
-    price: 1.00,
-    category: "Bebidas",
-    emoji: "💧"
-  },
-  {
-    id: 4,
-    name: "Jabón",
-    description: "Jabón para uso personal",
-    price: 2.00,
-    category: "Aseo personal",
-    emoji: "🧼"
-  },
-  {
-    id: 5,
-    name: "Detergente",
-    description: "Para lavar la ropa",
-    price: 4.50,
-    category: "Limpieza",
-    emoji: "🧴"
-  },
-  {
-    id: 6,
-    name: "Papel higiénico",
-    description: "Producto para el hogar",
-    price: 3.75,
-    category: "Hogar",
-    emoji: "🧻"
-  }
+  { id: 1, name: "Arroz", description: "Arroz de consumo diario", price: 2.50, category: "Alimentos", emoji: "🍚" },
+  { id: 2, name: "Leche", description: "Leche para toda la familia", price: 3.25, category: "Alimentos", emoji: "🥛" },
+  { id: 3, name: "Agua", description: "Agua embotellada", price: 1.00, category: "Bebidas", emoji: "💧" },
+  { id: 4, name: "Jabón", description: "Jabón para uso personal", price: 2.00, category: "Aseo personal", emoji: "🧼" },
+  { id: 5, name: "Detergente", description: "Para lavar la ropa", price: 4.50, category: "Limpieza", emoji: "🧴" },
+  { id: 6, name: "Papel higiénico", description: "Producto para el hogar", price: 3.75, category: "Hogar", emoji: "🧻" }
 ];
 
 const categories = [
@@ -80,10 +42,13 @@ const categories = [
   "Hogar"
 ];
 
+const money = (amount: number) => `$${amount.toFixed(2)}`;
+
 function App() {
   const [category, setCategory] = useState("Todos");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [isCartOpen, setIsCartOpen] = useState(false);
 
   const filteredProducts = products.filter((product) => {
     const matchesCategory =
@@ -96,14 +61,17 @@ function App() {
     return matchesCategory && matchesSearch;
   });
 
+  const cartItems = products.filter(
+    (product) => (cart[product.id] || 0) > 0
+  );
+
   const cartCount = Object.values(cart).reduce(
     (total, quantity) => total + quantity,
     0
   );
 
-  const cartTotal = products.reduce(
-    (total, product) =>
-      total + product.price * (cart[product.id] || 0),
+  const cartTotal = cartItems.reduce(
+    (total, product) => total + product.price * cart[product.id],
     0
   );
 
@@ -122,10 +90,14 @@ function App() {
     });
   }
 
+  function clearCart() {
+    setCart({});
+  }
+
   return (
     <div className="app">
       <header className="site-header">
-        <div className="brand">
+        <a className="brand" href="#" aria-label="Ir al inicio">
           <div className="brand-icon">
             <ShoppingBag size={25} />
           </div>
@@ -133,9 +105,12 @@ function App() {
             <h1>Mi Tienda</h1>
             <span>Todo lo que necesitas</span>
           </div>
-        </div>
+        </a>
 
-        <button className="cart-button">
+        <button
+          className="cart-button"
+          onClick={() => setIsCartOpen(true)}
+        >
           <ShoppingBag size={20} />
           <span>Mi carrito</span>
           <strong>{cartCount}</strong>
@@ -152,7 +127,7 @@ function App() {
               cómodamente desde casa.
             </p>
             <a href="#catalogo" className="hero-link">
-              Ver productos
+              Ver productos <ArrowRight size={17} />
             </a>
           </div>
           <div className="hero-emoji">🛒</div>
@@ -188,6 +163,7 @@ function App() {
               placeholder="¿Qué estás buscando?"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              aria-label="Buscar productos"
             />
             <Menu size={20} />
           </div>
@@ -210,12 +186,15 @@ function App() {
                 <div className="product-image">
                   <span>{product.emoji}</span>
                 </div>
+
                 <div className="product-info">
                   <small>{product.category}</small>
                   <h3>{product.name}</h3>
                   <p>{product.description}</p>
+
                   <div className="product-bottom">
-                    <strong>${product.price.toFixed(2)}</strong>
+                    <strong>{money(product.price)}</strong>
+
                     {cart[product.id] ? (
                       <div className="quantity-control">
                         <button
@@ -224,7 +203,9 @@ function App() {
                         >
                           <Minus size={16} />
                         </button>
+
                         <span>{cart[product.id]}</span>
+
                         <button
                           onClick={() => updateCart(product.id, 1)}
                           aria-label="Agregar una unidad"
@@ -236,7 +217,7 @@ function App() {
                       <button
                         className="add-button"
                         onClick={() => updateCart(product.id, 1)}
-                        aria-label={`Agregar ${product.name} al carrito`}
+                        aria-label={`Agregar ${product.name}`}
                       >
                         <Plus size={18} />
                       </button>
@@ -263,7 +244,13 @@ function App() {
               El pago será en efectivo al recibir.
             </p>
           </div>
-          <strong>${cartTotal.toFixed(2)}</strong>
+
+          <div className="preview-total">
+            <strong>{money(cartTotal)}</strong>
+            <button onClick={() => setIsCartOpen(true)}>
+              Ver carrito <ArrowRight size={16} />
+            </button>
+          </div>
         </section>
       </main>
 
@@ -271,10 +258,152 @@ function App() {
         <p>Mi Tienda Online · Compra fácil, recibe en casa.</p>
         <span>Pago en efectivo al recibir.</span>
       </footer>
+
+      {isCartOpen && (
+        <div
+          className="cart-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsCartOpen(false);
+            }
+          }}
+        >
+          <section
+            className="cart-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-title"
+          >
+            <div className="cart-header">
+              <div>
+                <span className="eyebrow">TU COMPRA</span>
+                <h2 id="cart-title">Mi carrito ({cartCount})</h2>
+              </div>
+
+              <button
+                className="icon-button"
+                onClick={() => setIsCartOpen(false)}
+                aria-label="Cerrar carrito"
+              >
+                <X size={22} />
+              </button>
+            </div>
+
+            {cartItems.length === 0 ? (
+              <div className="cart-empty">
+                <div className="empty-bag">
+                  <ShoppingBag size={34} />
+                </div>
+
+                <h3>Tu carrito está vacío</h3>
+                <p>
+                  Explora el catálogo y agrega los productos
+                  que necesitas.
+                </p>
+
+                <button
+                  className="primary-action"
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    document.getElementById("catalogo")?.scrollIntoView({
+                      behavior: "smooth"
+                    });
+                  }}
+                >
+                  Explorar productos
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="cart-items">
+                  {cartItems.map((product) => (
+                    <article className="cart-item" key={product.id}>
+                      <div className="cart-item-emoji">
+                        {product.emoji}
+                      </div>
+
+                      <div className="cart-item-details">
+                        <h3>{product.name}</h3>
+                        <span>{money(product.price)} por unidad</span>
+                        <strong>
+                          {money(product.price * cart[product.id])}
+                        </strong>
+                      </div>
+
+                      <div className="cart-item-actions">
+                        <div className="quantity-control">
+                          <button
+                            onClick={() => updateCart(product.id, -1)}
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <span>{cart[product.id]}</span>
+                          <button
+                            onClick={() => updateCart(product.id, 1)}
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+
+                        <button
+                          className="remove-item"
+                          onClick={() =>
+                            updateCart(product.id, -cart[product.id])
+                          }
+                        >
+                          <Trash2 size={15} /> Quitar
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                <button className="clear-cart" onClick={clearCart}>
+                  Vaciar carrito
+                </button>
+
+                <div className="cart-summary">
+                  <div className="summary-line">
+                    <span>Subtotal</span>
+                    <strong>{money(cartTotal)}</strong>
+                  </div>
+
+                  <div className="summary-line">
+                    <span>Entrega</span>
+                    <span>Se confirma al reservar</span>
+                  </div>
+
+                  <div className="summary-total">
+                    <span>Total estimado</span>
+                    <strong>{money(cartTotal)}</strong>
+                  </div>
+
+                  <div className="cash-note">
+                    <PackageCheck size={19} />
+                    <span>
+                      Reservas sin pago en línea. Pagas en efectivo
+                      cuando recibas tu pedido.
+                    </span>
+                  </div>
+
+                  <button className="primary-action" disabled>
+                    Continuar con la reserva
+                    <ArrowRight size={18} />
+                  </button>
+
+                  <p className="checkout-hint">
+                    El formulario de reserva se habilitará en el
+                    siguiente paso.
+                  </p>
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
 
 export default App;
-
 
