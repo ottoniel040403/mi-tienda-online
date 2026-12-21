@@ -14,6 +14,8 @@ import Checkout, {
   type CustomerReservation
 } from "./Checkout";
 
+import ReservationConfirmation from "./ReservationConfirmation";
+
 const categories = [
   "Todos",
   "Alimentos",
@@ -131,158 +133,26 @@ export default function ProductCatalog() {
   function handleReserve(data: CustomerReservation) {
     setReservation(data);
     setShowCheckout(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // Pantalla de revisión de los datos introducidos.
+  // Pantalla de confirmación y WhatsApp.
   if (reservation) {
     return (
-      <section
-        style={{
-          maxWidth: "750px",
-          margin: "40px auto",
-          padding: "24px",
-          color: "#26352b"
+      <ReservationConfirmation
+        reservation={reservation}
+        onBack={() => {
+          setReservation(null);
+          setShowCheckout(false);
+          setCart({});
+          window.scrollTo({ top: 0, behavior: "smooth" });
         }}
-      >
-        <div
-          style={{
-            background: "#fff",
-            border: "1px solid #e2eae3",
-            borderRadius: "16px",
-            padding: "25px"
-          }}
-        >
-          <div style={{ textAlign: "center", marginBottom: "25px" }}>
-            <Check size={45} color="#16834d" />
-            <h2>Datos de reserva preparados</h2>
-            <p style={{ color: "#69766d" }}>
-              Hemos recibido los datos en esta pantalla para su revisión.
-            </p>
-          </div>
-
-          <h3>Datos del cliente</h3>
-          <p>
-            <strong>Nombre:</strong>{" "}
-            {reservation.firstName} {reservation.lastName}
-          </p>
-          <p>
-            <strong>Teléfono:</strong> {reservation.phone}
-          </p>
-          <p>
-            <strong>Dirección:</strong> {reservation.address}
-          </p>
-          <p>
-            <strong>Municipio:</strong> {reservation.municipality}
-          </p>
-
-          {reservation.references && (
-            <p>
-              <strong>Referencias:</strong> {reservation.references}
-            </p>
-          )}
-
-          {reservation.instructions && (
-            <p>
-              <strong>Instrucciones:</strong> {reservation.instructions}
-            </p>
-          )}
-
-          <h3>Productos</h3>
-
-          {reservation.items.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: "12px",
-                padding: "9px 0",
-                borderBottom: "1px solid #edf0ed"
-              }}
-            >
-              <span>
-                {item.name} × {item.quantity}
-              </span>
-              <strong>
-                ${(item.price * item.quantity).toFixed(2)}
-              </strong>
-            </div>
-          ))}
-
-          <h3>
-            Subtotal: ${reservation.subtotal.toFixed(2)}
-          </h3>
-
-          <p>
-            <strong>Pago:</strong> {reservation.paymentMethod}
-          </p>
-
-          <p>
-            <strong>Fecha estimada:</strong>{" "}
-            {reservation.deliveryDate}
-          </p>
-
-          <div
-            style={{
-              background: "#fff7e8",
-              border: "1px solid #f0dfbd",
-              borderRadius: "10px",
-              padding: "14px",
-              marginTop: "20px",
-              fontSize: "14px"
-            }}
-          >
-            Importante: estos datos todavía no se han guardado en
-            la base de datos ni se han enviado a la tienda.
-            La confirmación definitiva se implementará en la
-            siguiente etapa.
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setReservation(null);
-              setShowCheckout(true);
-            }}
-            style={{
-              width: "100%",
-              padding: "14px",
-              marginTop: "20px",
-              border: "1px solid #dce4dd",
-              borderRadius: "10px",
-              background: "#fff",
-              color: "#16834d",
-              fontWeight: 700,
-              cursor: "pointer"
-            }}
-          >
-            Volver a revisar mis datos
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setReservation(null);
-              setShowCheckout(false);
-              setCart({});
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            style={{
-              width: "100%",
-              padding: "14px",
-              marginTop: "10px",
-              border: 0,
-              borderRadius: "10px",
-              background: "#16834d",
-              color: "#fff",
-              fontWeight: 700,
-              cursor: "pointer"
-            }}
-          >
-            Volver a la tienda
-          </button>
-        </div>
-      </section>
+        onEdit={() => {
+          setReservation(null);
+          setShowCheckout(true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
     );
   }
 
