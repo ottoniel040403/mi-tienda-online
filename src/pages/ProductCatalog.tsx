@@ -6,8 +6,13 @@ import {
   Minus,
   Trash2,
   X,
-  Check
+  Check,
+  ArrowRight
 } from "lucide-react";
+
+import Checkout, {
+  type CustomerReservation
+} from "./Checkout";
 
 const categories = [
   "Todos",
@@ -35,6 +40,9 @@ export default function ProductCatalog() {
   const [category, setCategory] = useState("Todos");
   const [cart, setCart] = useState<Record<number, number>>({});
   const [showCart, setShowCart] = useState(false);
+  const [showCheckout, setShowCheckout] = useState(false);
+  const [reservation, setReservation] =
+    useState<CustomerReservation | null>(null);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -63,6 +71,13 @@ export default function ProductCatalog() {
       total + product.price * cart[product.id],
     0
   );
+
+  const checkoutItems = cartItems.map((product) => ({
+    id: product.id,
+    name: product.name,
+    price: product.price,
+    quantity: cart[product.id]
+  }));
 
   function addToCart(id: number) {
     const product = products.find((item) => item.id === id);
@@ -113,9 +128,178 @@ export default function ProductCatalog() {
     setShowCart(false);
   }
 
+  function handleReserve(data: CustomerReservation) {
+    setReservation(data);
+    setShowCheckout(false);
+  }
+
+  // Pantalla de revisión de los datos introducidos.
+  if (reservation) {
+    return (
+      <section
+        style={{
+          maxWidth: "750px",
+          margin: "40px auto",
+          padding: "24px",
+          color: "#26352b"
+        }}
+      >
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e2eae3",
+            borderRadius: "16px",
+            padding: "25px"
+          }}
+        >
+          <div style={{ textAlign: "center", marginBottom: "25px" }}>
+            <Check size={45} color="#16834d" />
+            <h2>Datos de reserva preparados</h2>
+            <p style={{ color: "#69766d" }}>
+              Hemos recibido los datos en esta pantalla para su revisión.
+            </p>
+          </div>
+
+          <h3>Datos del cliente</h3>
+          <p>
+            <strong>Nombre:</strong>{" "}
+            {reservation.firstName} {reservation.lastName}
+          </p>
+          <p>
+            <strong>Teléfono:</strong> {reservation.phone}
+          </p>
+          <p>
+            <strong>Dirección:</strong> {reservation.address}
+          </p>
+          <p>
+            <strong>Municipio:</strong> {reservation.municipality}
+          </p>
+
+          {reservation.references && (
+            <p>
+              <strong>Referencias:</strong> {reservation.references}
+            </p>
+          )}
+
+          {reservation.instructions && (
+            <p>
+              <strong>Instrucciones:</strong> {reservation.instructions}
+            </p>
+          )}
+
+          <h3>Productos</h3>
+
+          {reservation.items.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "9px 0",
+                borderBottom: "1px solid #edf0ed"
+              }}
+            >
+              <span>
+                {item.name} × {item.quantity}
+              </span>
+              <strong>
+                ${(item.price * item.quantity).toFixed(2)}
+              </strong>
+            </div>
+          ))}
+
+          <h3>
+            Subtotal: ${reservation.subtotal.toFixed(2)}
+          </h3>
+
+          <p>
+            <strong>Pago:</strong> {reservation.paymentMethod}
+          </p>
+
+          <p>
+            <strong>Fecha estimada:</strong>{" "}
+            {reservation.deliveryDate}
+          </p>
+
+          <div
+            style={{
+              background: "#fff7e8",
+              border: "1px solid #f0dfbd",
+              borderRadius: "10px",
+              padding: "14px",
+              marginTop: "20px",
+              fontSize: "14px"
+            }}
+          >
+            Importante: estos datos todavía no se han guardado en
+            la base de datos ni se han enviado a la tienda.
+            La confirmación definitiva se implementará en la
+            siguiente etapa.
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setReservation(null);
+              setShowCheckout(true);
+            }}
+            style={{
+              width: "100%",
+              padding: "14px",
+              marginTop: "20px",
+              border: "1px solid #dce4dd",
+              borderRadius: "10px",
+              background: "#fff",
+              color: "#16834d",
+              fontWeight: 700,
+              cursor: "pointer"
+            }}
+          >
+            Volver a revisar mis datos
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setReservation(null);
+              setShowCheckout(false);
+              setCart({});
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            style={{
+              width: "100%",
+              padding: "14px",
+              marginTop: "10px",
+              border: 0,
+              borderRadius: "10px",
+              background: "#16834d",
+              color: "#fff",
+              fontWeight: 700,
+              cursor: "pointer"
+            }}
+          >
+            Volver a la tienda
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  // Mostrar formulario de reserva.
+  if (showCheckout) {
+    return (
+      <Checkout
+        items={checkoutItems}
+        subtotal={cartTotal}
+        onBack={() => setShowCheckout(false)}
+        onReserve={handleReserve}
+      />
+    );
+  }
+
   return (
     <section className="catalog-section" id="catalogo">
-
       <div className="catalog-heading">
         <div>
           <span className="catalog-eyebrow">NUESTRO CATÁLOGO</span>
@@ -304,7 +488,9 @@ export default function ProductCatalog() {
                   }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <strong>{product.icon} {product.name}</strong>
+                    <strong>
+                      {product.icon} {product.name}
+                    </strong>
                     <p style={{ margin: "5px 0", color: "#647067" }}>
                       ${product.price.toFixed(2)} por unidad
                     </p>
@@ -386,6 +572,33 @@ export default function ProductCatalog() {
                 }}
               >
                 Vaciar carrito
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCart(false);
+                  setShowCheckout(true);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                style={{
+                  width: "100%",
+                  padding: "15px",
+                  marginTop: "12px",
+                  border: 0,
+                  borderRadius: "10px",
+                  background: "#16834d",
+                  color: "#fff",
+                  fontSize: "15px",
+                  fontWeight: 700,
+                  cursor: "pointer"
+                }}
+              >
+                Continuar con la reserva
+                <ArrowRight
+                  size={18}
+                  style={{ verticalAlign: "middle", marginLeft: "8px" }}
+                />
               </button>
             </>
           )}
