@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, X, Menu, Package,
   ClipboardList, Truck, Settings, Users, BarChart3, AlertTriangle,
@@ -11,12 +11,10 @@ import "./App.css";
  * Tienda online - interfaz funcional de catálogo, reservas y administración.
  *
  * IMPORTANTE:
- * Esta versión guarda los datos en el navegador (localStorage). Sirve para
- * probar los flujos en esta interfaz, pero NO es todavía una instalación
- * comercial multiusuario. Para producción se deben conectar las operaciones
- * a Supabase/PostgreSQL, activar Auth y RLS, y crear las tablas/funciones
- * transaccionales descritas en el proyecto. No se simula GPS ni sincronización
- * entre dispositivos.
+ * Versión de demostración sin base de datos, sin cuentas y sin localStorage.
+ * Los datos existen únicamente en la memoria de React mientras la página
+ * permanece abierta. Al actualizar o cerrar la página se reinician.
+ * No usar para gestionar pedidos o inventario reales.
  */
 
 type Product = {
@@ -109,15 +107,6 @@ const initialSettings: StoreSettings = {
   shipping: 0, deliveryEstimate: "Entrega según disponibilidad"
 };
 
-function readSaved<T>(key: string, fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? (JSON.parse(value) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 function money(value: number, currency = "USD") {
   return new Intl.NumberFormat("es", { style: "currency", currency }).format(value || 0);
 }
@@ -144,10 +133,10 @@ const orderStatuses: OrderStatus[] = [
 ];
 
 export default function App() {
-  const [products, setProducts] = useState<Product[]>(() => readSaved("mt-products", initialProducts));
-  const [orders, setOrders] = useState<Order[]>(() => readSaved("mt-orders", []));
-  const [drivers, setDrivers] = useState<Driver[]>(() => readSaved("mt-drivers", []));
-  const [settings, setSettings] = useState<StoreSettings>(() => readSaved("mt-settings", initialSettings));
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [settings, setSettings] = useState<StoreSettings>(initialSettings);
   const [category, setCategory] = useState("Todos");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -173,11 +162,6 @@ export default function App() {
   const [driverForm, setDriverForm] = useState<Driver>({
     id: "", name: "", phone: "", active: true, shiftActive: false
   });
-
-  useEffect(() => { localStorage.setItem("mt-products", JSON.stringify(products)); }, [products]);
-  useEffect(() => { localStorage.setItem("mt-orders", JSON.stringify(orders)); }, [orders]);
-  useEffect(() => { localStorage.setItem("mt-drivers", JSON.stringify(drivers)); }, [drivers]);
-  useEffect(() => { localStorage.setItem("mt-settings", JSON.stringify(settings)); }, [settings]);
 
   const visibleProducts = useMemo(() => products.filter(p =>
     p.active &&
@@ -501,13 +485,13 @@ export default function App() {
             {navButton("settings", "Configuración", Settings)}
           </nav>
           <div className="admin-sidebar-bottom">
-            <span className="local-warning"><AlertTriangle size={15} /> Datos guardados solo en este navegador</span>
+            <span className="local-warning"><AlertTriangle size={15} /> Datos temporales: se reinician al actualizar</span>
             <button className="admin-nav-item" onClick={() => setAdminOpen(false)}><LogOut size={17} /> Volver a la tienda</button>
           </div>
         </aside>
 
         <section className="admin-main">
-          <header className="admin-topbar"><div><small>Panel de control</small><h1>{({ dashboard: "Resumen", products: "Productos", orders: "Pedidos", inventory: "Inventario", drivers: "Repartidores", cash: "Control de efectivo", customers: "Clientes", reports: "Informes", settings: "Configuración" } as Record<Tab, string>)[tab]}</h1></div><button className="secondary" onClick={() => { setProducts(readSaved("mt-products", initialProducts)); setOrders(readSaved("mt-orders", [])); notify("Datos recargados del almacenamiento local."); }}><RefreshCw size={16} /> Actualizar</button></header>
+          <header className="admin-topbar"><div><small>Panel de control</small><h1>{({ dashboard: "Resumen", products: "Productos", orders: "Pedidos", inventory: "Inventario", drivers: "Repartidores", cash: "Control de efectivo", customers: "Clientes", reports: "Informes", settings: "Configuración" } as Record<Tab, string>)[tab]}</h1></div><button className="secondary" onClick={() => notify("Los cambios están activos mientras esta página permanezca abierta.")}><RefreshCw size={16} /> Estado</button></header>
 
           {tab === "dashboard" && <div className="admin-content">
             <div className="warning"><AlertTriangle size={18} /><span><b>Modo local:</b> este panel no tiene inicio de sesión ni protección de servidor. No lo uses para operar con datos reales hasta conectar Supabase Auth y políticas RLS.</span></div>
@@ -597,7 +581,7 @@ export default function App() {
               <label className="field">Coste de envío<input type="number" min="0" value={settings.shipping} onChange={e => setSettings({ ...settings, shipping: Number(e.target.value) })} /></label>
               <label className="field">Tiempo estimado de entrega<input value={settings.deliveryEstimate} onChange={e => setSettings({ ...settings, deliveryEstimate: e.target.value })} /></label>
             </div>
-            <p className="muted">Los cambios se guardan automáticamente en este navegador.</p>
+            <p className="muted">Los cambios son temporales y se perderán al actualizar o cerrar la página.</p>
           </div></div>}
         </section>
       </div>}
@@ -631,7 +615,6 @@ export default function App() {
     </div>
   );
 }
-
 
 
 
