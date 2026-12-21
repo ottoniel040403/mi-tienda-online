@@ -71,3 +71,6 @@ button,input,textarea{font:inherit}button{cursor:pointer}.cart-button{cursor:poi
 /* Fase 7: rutas, entregas, efectivo y configuración */
 .route-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}.route-actions a{color:white;text-decoration:none}.route-actions span{font-size:13px;color:#53675e}.admin-orders .order-card label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:#29483e;font-size:13px;font-weight:600}.admin-orders .order-card label input{border:1px solid #dce5dc;border-radius:8px;padding:12px;font:inherit}.admin-orders .order-card .save-product{margin-top:10px}.admin-tabs{flex-wrap:wrap}.admin-tabs button{white-space:nowrap}.admin-orders .order-card>small{display:block;margin-top:8px;color:#64766d}
 
+
+/* Fase 8: panel de resumen */
+.dashboard-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}.dashboard-number{font:800 34px Manrope;color:#176b55;margin:10px 0}.dashboard-panels .product-editor{min-width:0}.admin-stats{flex-wrap:wrap}.admin-stats>div{flex:1 1 180px}@media(max-width:700px){.dashboard-panels{grid-template-columns:1fr}.dashboard-number{font-size:29px}}
