@@ -1,10 +1,8 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mi-tienda-online1",
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mi-tienda-online",
+  "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-20",
-  "assets": {
-    "directory": "./dist"
-  },
   "d1_databases": [
     {
       "binding": "DB",
