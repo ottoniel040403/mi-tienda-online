@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, X, Menu, Package,
   ClipboardList, Truck, Settings, Users, BarChart3, AlertTriangle,
@@ -586,7 +587,7 @@ export default function App() {
         </section>
       </div>}
 
-      {productFormOpen && <div className="modal-wrap"><div className="modal wide-modal">
+      {productFormOpen && createPortal(<div className="modal-wrap admin-form-modal"><div className="modal wide-modal">
         <div className="modal-heading"><h2>{editingProduct ? "Editar producto" : "Nuevo producto"}</h2><button className="icon-button" onClick={() => setProductFormOpen(false)}><X /></button></div>
         <div className="form-grid">
           <label className="field">Nombre<input value={productForm.name} onChange={e => setProductForm({ ...productForm, name: e.target.value })} /></label>
@@ -602,16 +603,16 @@ export default function App() {
           <label className="check-field"><input type="checkbox" checked={productForm.active} onChange={e => setProductForm({ ...productForm, active: e.target.checked })} /> Visible en la tienda</label>
         </div>
         <button className="primary full" onClick={saveProduct}><Save size={17} /> Guardar producto</button>
-      </div></div>}
+      </div></div>, document.body)}
 
-      {driverFormOpen && <div className="modal-wrap"><div className="modal">
+      {driverFormOpen && createPortal(<div className="modal-wrap admin-form-modal"><div className="modal">
         <div className="modal-heading"><h2>{editingDriver ? "Editar repartidor" : "Nuevo repartidor"}</h2><button className="icon-button" onClick={() => setDriverFormOpen(false)}><X /></button></div>
         <label className="field">Nombre completo<input value={driverForm.name} onChange={e => setDriverForm({ ...driverForm, name: e.target.value })} /></label>
         <label className="field">Teléfono<input value={driverForm.phone} onChange={e => setDriverForm({ ...driverForm, phone: e.target.value })} /></label>
         <label className="check-field"><input type="checkbox" checked={driverForm.active} onChange={e => setDriverForm({ ...driverForm, active: e.target.checked })} /> Repartidor activo</label>
         <label className="check-field"><input type="checkbox" checked={driverForm.shiftActive} onChange={e => setDriverForm({ ...driverForm, shiftActive: e.target.checked })} /> Jornada activa (marcación manual)</label>
         <button className="primary full" onClick={saveDriver}>Guardar repartidor</button>
-      </div></div>}
+      </div></div>, document.body)}
     </div>
   );
 }
