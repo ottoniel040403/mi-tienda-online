@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, X, Menu, Package,
   ClipboardList, Truck, Settings, Users, BarChart3, AlertTriangle,
-  CheckCircle2, Phone, MapPin, Clock, Camera, RefreshCw, LogOut,
-  ChevronDown, Save, Edit3, Ban, Check, MessageCircle, Navigation,
-  Wallet, Boxes, Tag, CalendarDays, UserRound, FileText
+  CheckCircle2, Clock, RefreshCw, LogOut, ChevronDown, Save, Edit3,
+  Ban, Check, MessageCircle, Wallet, Boxes, FileText
 } from "lucide-react";
 import "./App.css";
 
@@ -90,7 +89,6 @@ type StoreSettings = {
 
 type Tab = "dashboard" | "products" | "orders" | "inventory" | "drivers" | "cash" | "customers" | "reports" | "settings";
 
-const STORAGE_KEY = "mi-tienda-completa-v2";
 const CATEGORIES = [
   "Alimentos", "Bebidas", "Aseo personal", "Productos de limpieza",
   "Productos para el hogar", "Higiene y cuidado personal", "Otros productos"
@@ -633,6 +631,7 @@ export default function App() {
     </div>
   );
 }
+
 
 
 
