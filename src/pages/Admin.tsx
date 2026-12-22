@@ -27,6 +27,9 @@ interface Category {
   id: number;
   name: string;
   slug: string;
+  active?: number;
+  product_count?: number;
+  created_at?: string;
 }
 
 interface ProductForm {
@@ -56,10 +59,15 @@ interface CategoriesResponse {
   message?: string;
 }
 
-interface ProductMutationResponse {
+interface MutationResponse {
   success: boolean;
   error?: string;
   message?: string;
+  id?: number;
+}
+
+interface CategoryForm {
+  name: string;
 }
 
 const emptyForm: ProductForm = {
@@ -73,6 +81,10 @@ const emptyForm: ProductForm = {
   imageUrl: "",
   featured: false,
   active: true
+};
+
+const emptyCategoryForm: CategoryForm = {
+  name: ""
 };
 
 const inputStyle: React.CSSProperties = {
@@ -115,10 +127,15 @@ export default function Admin() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingCategory, setSavingCategory] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<ProductForm>(emptyForm);
+  const [categoryForm, setCategoryForm] =
+    useState<CategoryForm>(emptyCategoryForm);
 
   useEffect(() => {
     let active = true;
@@ -169,7 +186,7 @@ export default function Admin() {
         fetch("/api/admin/products", {
           credentials: "same-origin"
         }),
-        fetch("/api/categories", {
+        fetch("/api/admin/categories", {
           credentials: "same-origin"
         })
       ]);
@@ -259,6 +276,7 @@ export default function Admin() {
       setEmail("");
       setPassword("");
       setProducts([]);
+      setCategories([]);
     } catch {
       setError("No se pudo conectar con el servidor.");
     }
@@ -275,10 +293,16 @@ export default function Admin() {
   }
 
   function startNewProduct() {
+    const activeCategories = categories.filter(
+      (category) => category.active === 1
+    );
+
     setEditingId(null);
     setForm({
       ...emptyForm,
-      categoryId: categories[0] ? String(categories[0].id) : ""
+      categoryId: activeCategories[0]
+        ? String(activeCategories[0].id)
+        : ""
     });
     setNotice("");
     setError("");
@@ -375,7 +399,7 @@ export default function Admin() {
         }
       );
 
-      const data: ProductMutationResponse = await response.json();
+      const data: MutationResponse = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(
@@ -426,7 +450,7 @@ export default function Admin() {
         }
       );
 
-      const data: ProductMutationResponse = await response.json();
+      const data: MutationResponse = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(
@@ -445,10 +469,163 @@ export default function Admin() {
     }
   }
 
+  // ABRIR FORMULARIO DE CATEGORÍA NUEVA
+
+  function startNewCategory() {
+    setEditingCategoryId(null);
+    setCategoryForm(emptyCategoryForm);
+    setShowCategoryForm(true);
+    setNotice("");
+    setError("");
+  }
+
+  // ABRIR FORMULARIO PARA EDITAR CATEGORÍA
+
+  function startEditingCategory(category: Category) {
+    setEditingCategoryId(category.id);
+    setCategoryForm({
+      name: category.name
+    });
+    setShowCategoryForm(true);
+    setNotice("");
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelCategoryForm() {
+    setShowCategoryForm(false);
+    setEditingCategoryId(null);
+    setCategoryForm(emptyCategoryForm);
+  }
+
+  // GUARDAR CATEGORÍA NUEVA O EDITADA
+
+  async function saveCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const name = categoryForm.name.trim();
+
+    if (!name || name.length > 100) {
+      setError("Introduce un nombre de categoría válido (máximo 100 caracteres).");
+      return;
+    }
+
+    setSavingCategory(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const editing = editingCategoryId !== null;
+
+      const response = await fetch(
+        editing
+          ? `/api/admin/categories/${editingCategoryId}`
+          : "/api/admin/categories",
+        {
+          method: editing ? "PUT" : "POST",
+          credentials: "same-origin",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ name })
+        }
+      );
+
+      const data: MutationResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo guardar la categoría."
+        );
+      }
+
+      setNotice(
+        editing
+          ? "Categoría actualizada correctamente."
+          : "Categoría creada correctamente."
+      );
+
+      cancelCategoryForm();
+      await loadProducts();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo guardar la categoría."
+      );
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  // ACTIVAR O DESACTIVAR CATEGORÍA
+
+  async function toggleCategory(category: Category) {
+    const isActive = category.active === 1;
+
+    const confirmed = window.confirm(
+      isActive
+        ? `¿Quieres desactivar la categoría "${category.name}"? Los productos asociados se conservarán, pero dejarán de aparecer en el catálogo público.`
+        : `¿Quieres activar nuevamente la categoría "${category.name}"?`
+    );
+
+    if (!confirmed) return;
+
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await fetch(
+        isActive
+          ? `/api/admin/categories/${category.id}`
+          : `/api/admin/categories/${category.id}/activate`,
+        {
+          method: isActive ? "DELETE" : "PATCH",
+          credentials: "same-origin"
+        }
+      );
+
+      const data: MutationResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo cambiar el estado de la categoría."
+        );
+      }
+
+      setNotice(
+        isActive
+          ? "Categoría desactivada correctamente."
+          : "Categoría activada correctamente."
+      );
+
+      await loadProducts();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo cambiar el estado de la categoría."
+      );
+    }
+  }
+
   const activeProducts = products.filter((product) => product.active);
   const inactiveProducts = products.filter((product) => !product.active);
+
   const lowStockProducts = activeProducts.filter(
     (product) => product.stock <= product.minimumStock
+  );
+
+  const activeCategories = categories.filter(
+    (category) => category.active === 1
+  );
+
+  const inactiveCategories = categories.filter(
+    (category) => category.active !== 1
   );
 
   if (loading) {
@@ -602,22 +779,10 @@ export default function Admin() {
         marginBottom: "28px"
       }}>
         {[
-          {
-            label: "Productos activos",
-            value: activeProducts.length
-          },
-          {
-            label: "Productos inactivos",
-            value: inactiveProducts.length
-          },
-          {
-            label: "Stock bajo",
-            value: lowStockProducts.length
-          },
-          {
-            label: "Categorías",
-            value: categories.length
-          }
+          { label: "Productos activos", value: activeProducts.length },
+          { label: "Productos inactivos", value: inactiveProducts.length },
+          { label: "Stock bajo", value: lowStockProducts.length },
+          { label: "Categorías activas", value: activeCategories.length }
         ].map((item) => (
           <div key={item.label} style={{
             background: "#ffffff",
@@ -641,6 +806,215 @@ export default function Admin() {
           </div>
         ))}
       </section>
+
+      {/* GESTIÓN DE CATEGORÍAS */}
+
+      <section style={{
+        background: "#ffffff",
+        border: "1px solid #e5e7eb",
+        borderRadius: "12px",
+        padding: "20px",
+        marginBottom: "24px"
+      }}>
+        <div style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px"
+        }}>
+          <div>
+            <h2 style={{ margin: "0 0 5px" }}>
+              Gestión de categorías
+            </h2>
+            <p style={{ color: "#6b7280", margin: 0 }}>
+              Crea, modifica y administra las categorías de tu tienda.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={startNewCategory}
+            style={primaryButton}
+          >
+            + Nueva categoría
+          </button>
+        </div>
+
+        {showCategoryForm && (
+          <form
+            onSubmit={saveCategory}
+            style={{
+              background: "#f0fdf4",
+              border: "1px solid #bbf7d0",
+              borderRadius: "10px",
+              padding: "18px",
+              marginTop: "20px"
+            }}
+          >
+            <h3 style={{ marginTop: 0, color: "#166534" }}>
+              {editingCategoryId === null
+                ? "Crear categoría"
+                : "Editar categoría"}
+            </h3>
+
+            <label style={labelStyle}>
+              Nombre de la categoría *
+              <input
+                value={categoryForm.name}
+                onChange={(event) =>
+                  setCategoryForm({ name: event.target.value })
+                }
+                maxLength={100}
+                required
+                style={inputStyle}
+                placeholder="Ej. Productos para mascotas"
+              />
+            </label>
+
+            <div style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "10px"
+            }}>
+              <button
+                type="submit"
+                disabled={savingCategory}
+                style={{
+                  ...primaryButton,
+                  opacity: savingCategory ? 0.7 : 1
+                }}
+              >
+                {savingCategory
+                  ? "Guardando..."
+                  : editingCategoryId === null
+                    ? "Crear categoría"
+                    : "Guardar cambios"}
+              </button>
+
+              <button
+                type="button"
+                onClick={cancelCategoryForm}
+                style={{
+                  ...primaryButton,
+                  background: "#64748b"
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+          gap: "12px",
+          marginTop: "20px"
+        }}>
+          {categories.length === 0 ? (
+            <p style={{ color: "#6b7280" }}>
+              No hay categorías registradas.
+            </p>
+          ) : (
+            categories.map((category) => {
+              const isActive = category.active === 1;
+
+              return (
+                <article
+                  key={category.id}
+                  style={{
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "10px",
+                    padding: "15px",
+                    opacity: isActive ? 1 : 0.7
+                  }}
+                >
+                  <div style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px"
+                  }}>
+                    <h3 style={{
+                      margin: 0,
+                      fontSize: "16px"
+                    }}>
+                      {category.name}
+                    </h3>
+
+                    <span style={{
+                      fontSize: "11px",
+                      padding: "5px 8px",
+                      borderRadius: "20px",
+                      background: isActive ? "#dcfce7" : "#fee2e2",
+                      color: isActive ? "#166534" : "#991b1b"
+                    }}>
+                      {isActive ? "Activa" : "Inactiva"}
+                    </span>
+                  </div>
+
+                  <p style={{
+                    fontSize: "13px",
+                    color: "#6b7280",
+                    margin: "10px 0"
+                  }}>
+                    Productos asociados: {category.product_count ?? 0}
+                  </p>
+
+                  <p style={{
+                    fontSize: "12px",
+                    color: "#9ca3af",
+                    margin: "0 0 12px"
+                  }}>
+                    Identificador: {category.slug}
+                  </p>
+
+                  <div style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: "8px"
+                  }}>
+                    <button
+                      type="button"
+                      onClick={() => startEditingCategory(category)}
+                      style={{
+                        ...primaryButton,
+                        flex: 1
+                      }}
+                    >
+                      Editar
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleCategory(category)}
+                      style={{
+                        ...primaryButton,
+                        flex: 1,
+                        background: isActive ? "#dc2626" : "#2563eb"
+                      }}
+                    >
+                      {isActive ? "Desactivar" : "Activar"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <p style={{
+          color: "#6b7280",
+          fontSize: "13px",
+          marginBottom: 0
+        }}>
+          Categorías activas: {activeCategories.length} ·
+          Categorías inactivas: {inactiveCategories.length}
+        </p>
+      </section>
+
+      {/* GESTIÓN DE PRODUCTOS */}
 
       <section style={{
         background: "#ffffff",
@@ -702,9 +1076,7 @@ export default function Admin() {
           marginBottom: "24px"
         }}>
           <h2 style={{ marginTop: 0, color: "#166534" }}>
-            {editingId === null
-              ? "Crear producto"
-              : "Editar producto"}
+            {editingId === null ? "Crear producto" : "Editar producto"}
           </h2>
 
           <form onSubmit={saveProduct}>
@@ -803,7 +1175,7 @@ export default function Admin() {
                 style={inputStyle}
               >
                 <option value="">Sin categoría</option>
-                {categories.map((category) => (
+                {activeCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
                   </option>
