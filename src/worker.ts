@@ -12,7 +12,10 @@ interface ProductRow {
   description: string | null;
   price_cents: number;
   category: string | null;
+  category_id?: number | null;
   stock: number;
+  cost_cents?: number;
+  minimum_stock?: number;
   image_url: string | null;
   featured: number;
   active: number;
@@ -21,6 +24,19 @@ interface ProductRow {
 interface AdminSession {
   email: string;
   exp: number;
+}
+
+interface ProductInput {
+  name?: string;
+  description?: string;
+  price?: number;
+  cost?: number;
+  categoryId?: number | null;
+  stock?: number;
+  minimumStock?: number;
+  imageUrl?: string | null;
+  featured?: boolean;
+  active?: boolean;
 }
 
 const SESSION_COOKIE = "admin_session";
@@ -32,9 +48,8 @@ function jsonError(message: string, status: number): Response {
 
 function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+
   return btoa(binary)
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
@@ -46,16 +61,10 @@ function base64UrlDecode(value: string): Uint8Array {
   const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
   const binary = atob(padded);
 
-  return Uint8Array.from(
-    binary,
-    (character) => character.charCodeAt(0)
-  );
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-async function signSession(
-  payload: string,
-  secret: string
-): Promise<string> {
+async function signSession(payload: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -73,10 +82,7 @@ async function signSession(
   return base64UrlEncode(new Uint8Array(signature));
 }
 
-async function createSession(
-  email: string,
-  secret: string
-): Promise<string> {
+async function createSession(email: string, secret: string): Promise<string> {
   const session: AdminSession = {
     email,
     exp: Math.floor(Date.now() / 1000) + SESSION_DURATION
@@ -86,8 +92,7 @@ async function createSession(
     new TextEncoder().encode(JSON.stringify(session))
   );
 
-  const signature = await signSession(payload, secret);
-  return `${payload}.${signature}`;
+  return `${payload}.${await signSession(payload, secret)}`;
 }
 
 async function verifySession(
@@ -146,10 +151,9 @@ function getCookie(request: Request, name: string): string | null {
     const separator = cookie.indexOf("=");
     if (separator === -1) continue;
 
-    const key = cookie.slice(0, separator).trim();
-    const value = cookie.slice(separator + 1).trim();
-
-    if (key === name) return value;
+    if (cookie.slice(0, separator).trim() === name) {
+      return cookie.slice(separator + 1).trim();
+    }
   }
 
   return null;
@@ -160,7 +164,7 @@ async function getAdminSession(
   env: Env
 ): Promise<AdminSession | null> {
   const token = getCookie(request, SESSION_COOKIE);
-  if (!token) return null;
+  if (!token || !env.ADMIN_SESSION_SECRET) return null;
 
   return verifySession(token, env.ADMIN_SESSION_SECRET);
 }
@@ -187,12 +191,139 @@ function expiredSessionCookie(): string {
   ].join("; ");
 }
 
+function validText(value: unknown, maxLength: number): value is string {
+  return typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.length <= maxLength;
+}
+
+function validInteger(value: unknown): value is number {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0;
+}
+
+function validPrice(value: unknown): value is number {
+  return typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 10000000;
+}
+
+async function readProductInput(request: Request): Promise<ProductInput | null> {
+  try {
+    const body = await request.json() as ProductInput;
+
+    if (!validText(body.name, 150)) return null;
+    if (!validPrice(body.price)) return null;
+    if (!validInteger(body.stock)) return null;
+
+    if (
+      body.description !== undefined &&
+      typeof body.description !== "string"
+    ) return null;
+
+    if (
+      body.cost !== undefined &&
+      !validPrice(body.cost)
+    ) return null;
+
+    if (
+      body.minimumStock !== undefined &&
+      !validInteger(body.minimumStock)
+    ) return null;
+
+    if (
+      body.categoryId !== undefined &&
+      body.categoryId !== null &&
+      (!validInteger(body.categoryId) || body.categoryId === 0)
+    ) return null;
+
+    if (
+      body.imageUrl !== undefined &&
+      body.imageUrl !== null &&
+      typeof body.imageUrl !== "string"
+    ) return null;
+
+    if (
+      body.featured !== undefined &&
+      typeof body.featured !== "boolean"
+    ) return null;
+
+    if (
+      body.active !== undefined &&
+      typeof body.active !== "boolean"
+    ) return null;
+
+    return body;
+  } catch {
+    return null;
+  }
+}
+
+async function categoryExists(
+  env: Env,
+  categoryId: number | null | undefined
+): Promise<boolean> {
+  if (categoryId === null || categoryId === undefined) return true;
+
+  const category = await env.DB
+    .prepare("SELECT id FROM categories WHERE id = ? AND active = 1")
+    .bind(categoryId)
+    .first();
+
+  return category !== null;
+}
+
+async function listProducts(env: Env, includeInactive = false) {
+  const sql = `
+    SELECT
+      p.id,
+      p.name,
+      p.description,
+      p.price_cents,
+      p.cost_cents,
+      p.minimum_stock,
+      p.category_id,
+      c.name AS category,
+      p.stock,
+      p.image_url,
+      p.featured,
+      p.active
+    FROM products p
+    LEFT JOIN categories c ON p.category_id = c.id
+    ${includeInactive ? "" : "WHERE p.active = 1 AND (c.active = 1 OR c.id IS NULL)"}
+    ORDER BY p.featured DESC, p.name ASC
+  `;
+
+  const result = await env.DB.prepare(sql).all<ProductRow>();
+
+  return result.results.map((product) => ({
+    id: product.id,
+    name: product.name,
+    description: product.description ?? "",
+    price: product.price_cents / 100,
+    cost: (product.cost_cents ?? 0) / 100,
+    categoryId: product.category_id ?? null,
+    category: product.category ?? "Otros productos",
+    stock: product.stock,
+    minimumStock: product.minimum_stock ?? 0,
+    imageUrl: product.image_url,
+    featured: product.featured === 1,
+    active: product.active === 1
+  }));
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const path = url.pathname;
+    const method = request.method;
 
-    if (url.pathname === "/api/health") {
-      if (request.method !== "GET") {
+    // COMPROBAR CONEXIÓN CON D1
+
+    if (path === "/api/health") {
+      if (method !== "GET") {
         return jsonError("Método no permitido.", 405);
       }
 
@@ -202,7 +333,7 @@ export default {
           .first<{ connection: number }>();
 
         if (result?.connection !== 1) {
-          throw new Error("La base de datos no devolvió la respuesta esperada.");
+          throw new Error("Respuesta inesperada de D1.");
         }
 
         return Response.json({
@@ -212,20 +343,19 @@ export default {
           connected: true
         });
       } catch (error) {
-        return Response.json(
-          {
-            success: false,
-            message: "No se pudo conectar con la base de datos D1.",
-            connected: false,
-            error: error instanceof Error ? error.message : "Error desconocido"
-          },
-          { status: 500 }
-        );
+        return Response.json({
+          success: false,
+          message: "No se pudo conectar con D1.",
+          connected: false,
+          error: error instanceof Error ? error.message : "Error desconocido"
+        }, { status: 500 });
       }
     }
 
-    if (url.pathname === "/api/admin/login") {
-      if (request.method !== "POST") {
+    // INICIAR SESIÓN
+
+    if (path === "/api/admin/login") {
+      if (method !== "POST") {
         return jsonError("Método no permitido.", 405);
       }
 
@@ -271,44 +401,34 @@ export default {
         );
 
         return Response.json(
-          {
-            success: true,
-            message: "Sesión de administrador iniciada."
-          },
-          {
-            headers: {
-              "Set-Cookie": sessionCookie(token)
-            }
-          }
+          { success: true, message: "Sesión iniciada." },
+          { headers: { "Set-Cookie": sessionCookie(token) } }
         );
       } catch {
         return jsonError("No se pudo procesar el inicio de sesión.", 400);
       }
     }
 
-    if (url.pathname === "/api/admin/session") {
-      if (request.method !== "GET") {
+    // COMPROBAR SESIÓN
+
+    if (path === "/api/admin/session") {
+      if (method !== "GET") {
         return jsonError("Método no permitido.", 405);
       }
 
       const session = await getAdminSession(request, env);
 
-      if (!session) {
-        return Response.json({
-          success: true,
-          authenticated: false
-        });
-      }
-
       return Response.json({
         success: true,
-        authenticated: true,
-        email: session.email
+        authenticated: Boolean(session),
+        ...(session ? { email: session.email } : {})
       });
     }
 
-    if (url.pathname === "/api/admin/logout") {
-      if (request.method !== "POST") {
+    // CERRAR SESIÓN
+
+    if (path === "/api/admin/logout") {
+      if (method !== "POST") {
         return jsonError("Método no permitido.", 405);
       }
 
@@ -318,43 +438,30 @@ export default {
       );
     }
 
-    if (url.pathname === "/api/products") {
-      if (request.method !== "GET") {
-        return jsonError("Método no permitido.", 405);
-      }
+    // CATEGORÍAS PÚBLICAS
 
+    if (path === "/api/categories" && method === "GET") {
       try {
         const result = await env.DB
-          .prepare(`
-            SELECT
-              p.id,
-              p.name,
-              p.description,
-              p.price_cents,
-              c.name AS category,
-              p.stock,
-              p.image_url,
-              p.featured,
-              p.active
-            FROM products p
-            LEFT JOIN categories c
-              ON p.category_id = c.id
-            WHERE p.active = 1
-              AND (c.active = 1 OR c.id IS NULL)
-            ORDER BY p.featured DESC, p.name ASC
-          `)
-          .all<ProductRow>();
+          .prepare(
+            "SELECT id, name, slug FROM categories WHERE active = 1 ORDER BY name ASC"
+          )
+          .all();
 
-        const products = result.results.map((product) => ({
-          id: product.id,
-          name: product.name,
-          description: product.description ?? "",
-          price: product.price_cents / 100,
-          category: product.category ?? "Otros productos",
-          stock: product.stock,
-          imageUrl: product.image_url,
-          featured: product.featured === 1
-        }));
+        return Response.json({
+          success: true,
+          categories: result.results
+        });
+      } catch {
+        return jsonError("No se pudieron consultar las categorías.", 500);
+      }
+    }
+
+    // LISTADO DE PRODUCTOS PARA CLIENTES
+
+    if (path === "/api/products" && method === "GET") {
+      try {
+        const products = await listProducts(env);
 
         return Response.json({
           success: true,
@@ -362,18 +469,184 @@ export default {
           products
         });
       } catch (error) {
-        return Response.json(
-          {
-            success: false,
-            message: "No se pudieron consultar los productos.",
-            error: error instanceof Error ? error.message : "Error desconocido"
-          },
-          { status: 500 }
-        );
+        return Response.json({
+          success: false,
+          message: "No se pudieron consultar los productos.",
+          error: error instanceof Error ? error.message : "Error desconocido"
+        }, { status: 500 });
       }
     }
 
-    if (url.pathname.startsWith("/api/")) {
+    // TODAS LAS OPERACIONES SIGUIENTES REQUIEREN ADMINISTRADOR
+
+    if (
+      path === "/api/admin/products" ||
+      path.startsWith("/api/admin/products/")
+    ) {
+      const session = await getAdminSession(request, env);
+
+      if (!session) {
+        return jsonError("Debes iniciar sesión como administrador.", 401);
+      }
+
+      // LISTAR TODOS LOS PRODUCTOS
+
+      if (path === "/api/admin/products" && method === "GET") {
+        try {
+          const products = await listProducts(env, true);
+
+          return Response.json({
+            success: true,
+            total: products.length,
+            products
+          });
+        } catch {
+          return jsonError("No se pudieron consultar los productos.", 500);
+        }
+      }
+
+      // CREAR PRODUCTO
+
+      if (path === "/api/admin/products" && method === "POST") {
+        try {
+          const body = await readProductInput(request);
+
+          if (!body) {
+            return jsonError("Revisa los datos del producto.", 400);
+          }
+
+          if (!(await categoryExists(env, body.categoryId))) {
+            return jsonError("La categoría seleccionada no existe o está inactiva.", 400);
+          }
+
+          const result = await env.DB.prepare(`
+            INSERT INTO products (
+              name,
+              description,
+              price_cents,
+              cost_cents,
+              category_id,
+              stock,
+              minimum_stock,
+              image_url,
+              featured,
+              active
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(
+            body.name.trim(),
+            body.description ?? "",
+            Math.round(body.price! * 100),
+            Math.round((body.cost ?? 0) * 100),
+            body.categoryId ?? null,
+            body.stock!,
+            body.minimumStock ?? 0,
+            body.imageUrl ?? null,
+            body.featured ? 1 : 0,
+            body.active === false ? 0 : 1
+          ).run();
+
+          return Response.json({
+            success: true,
+            message: "Producto creado correctamente.",
+            id: result.meta.last_row_id
+          }, { status: 201 });
+        } catch {
+          return jsonError("No se pudo crear el producto.", 500);
+        }
+      }
+
+      // MODIFICAR O DESACTIVAR PRODUCTO
+
+      const match = path.match(/^\/api\/admin\/products\/(\d+)$/);
+
+      if (match) {
+        const id = Number(match[1]);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          return jsonError("Identificador de producto no válido.", 400);
+        }
+
+        if (method === "PUT") {
+          try {
+            const body = await readProductInput(request);
+
+            if (!body) {
+              return jsonError("Revisa los datos del producto.", 400);
+            }
+
+            if (!(await categoryExists(env, body.categoryId))) {
+              return jsonError("La categoría seleccionada no existe o está inactiva.", 400);
+            }
+
+            const result = await env.DB.prepare(`
+              UPDATE products
+              SET
+                name = ?,
+                description = ?,
+                price_cents = ?,
+                cost_cents = ?,
+                category_id = ?,
+                stock = ?,
+                minimum_stock = ?,
+                image_url = ?,
+                featured = ?,
+                active = ?,
+                updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(
+              body.name.trim(),
+              body.description ?? "",
+              Math.round(body.price! * 100),
+              Math.round((body.cost ?? 0) * 100),
+              body.categoryId ?? null,
+              body.stock!,
+              body.minimumStock ?? 0,
+              body.imageUrl ?? null,
+              body.featured ? 1 : 0,
+              body.active === false ? 0 : 1,
+              id
+            ).run();
+
+            if (result.meta.changes === 0) {
+              return jsonError("Producto no encontrado.", 404);
+            }
+
+            return Response.json({
+              success: true,
+              message: "Producto actualizado correctamente."
+            });
+          } catch {
+            return jsonError("No se pudo actualizar el producto.", 500);
+          }
+        }
+
+        if (method === "DELETE") {
+          try {
+            const result = await env.DB.prepare(`
+              UPDATE products
+              SET active = 0, updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(id).run();
+
+            if (result.meta.changes === 0) {
+              return jsonError("Producto no encontrado.", 404);
+            }
+
+            return Response.json({
+              success: true,
+              message: "Producto desactivado correctamente."
+            });
+          } catch {
+            return jsonError("No se pudo desactivar el producto.", 500);
+          }
+        }
+      }
+
+      return jsonError("Operación de productos no válida.", 405);
+    }
+
+    if (path.startsWith("/api/")) {
       return jsonError("Ruta API no encontrada.", 404);
     }
 
