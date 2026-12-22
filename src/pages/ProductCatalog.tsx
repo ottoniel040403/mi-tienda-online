@@ -345,6 +345,12 @@ export default function ProductCatalog({
           ? String(result.order.id)
           : "");
 
+      if (!generatedOrderNumber) {
+        throw new Error(
+          "El pedido recibió respuesta del servidor, pero no llegó su número de identificación. Comprueba los pedidos antes de volver a intentarlo."
+        );
+      }
+
       setOrderNumber(generatedOrderNumber);
       setReservation(data);
       setShowCheckout(false);
@@ -364,49 +370,21 @@ export default function ProductCatalog({
   // Pantalla de confirmación después de guardar el pedido.
   if (reservation) {
     return (
-      <div>
-        {orderNumber && (
-          <div
-            style={{
-              maxWidth: "650px",
-              margin: "20px auto",
-              padding: "18px",
-              borderRadius: "12px",
-              border: "1px solid #b8ddc1",
-              background: "#f0faf2",
-              textAlign: "center",
-              color: "#245c3b"
-            }}
-          >
-            <p style={{ margin: "0 0 7px", fontWeight: 600 }}>
-              Tu pedido fue registrado correctamente.
-            </p>
-
-            <strong style={{ fontSize: "22px" }}>
-              Orden: {orderNumber}
-            </strong>
-
-            <p style={{ margin: "8px 0 0", fontSize: "13px" }}>
-              Conserva este número para consultar tu pedido.
-            </p>
-          </div>
-        )}
-
-        <ReservationConfirmation
-          reservation={reservation}
-          onBack={() => {
-            setReservation(null);
-            setOrderNumber("");
-            setCart([]);
-          }}
-          onEdit={() => {
-            setReservation(null);
-            setOrderNumber("");
-            setCheckoutError("");
-            setShowCheckout(true);
-          }}
-        />
-      </div>
+      <ReservationConfirmation
+        reservation={reservation}
+        orderNumber={orderNumber}
+        onBack={() => {
+          setReservation(null);
+          setOrderNumber("");
+          setCart([]);
+        }}
+        onEdit={() => {
+          setReservation(null);
+          setOrderNumber("");
+          setCheckoutError("");
+          setShowCheckout(true);
+        }}
+      />
     );
   }
 
