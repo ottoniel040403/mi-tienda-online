@@ -13,7 +13,8 @@ import {
   LogOut,
   RefreshCw,
   Plus,
-  Search,
+  ChevronRight
+} from "lucide-react";
   ChevronRight
 } from "lucide-react";
 
