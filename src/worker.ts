@@ -59,6 +59,10 @@ interface InventoryMovementInput {
   quantity?: number;
   note?: string;
   adjustmentDirection?: "increase" | "decrease";
+  supplierId?: number | null;
+  lotNumber?: string | null;
+  expirationDate?: string | null;
+  unitCost?: number;
 }
 
 const SESSION_COOKIE = "admin_session";
