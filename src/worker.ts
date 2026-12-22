@@ -215,8 +215,6 @@ function validPrice(value: unknown): value is number {
     value <= 10000000;
 }
 
-// GENERAR SLUG AUTOMÁTICAMENTE
-
 function createSlug(value: string): string {
   return value
     .normalize("NFD")
@@ -227,8 +225,6 @@ function createSlug(value: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 150);
 }
-
-// LEER DATOS DE CATEGORÍA
 
 async function readCategoryInput(
   request: Request
@@ -258,8 +254,6 @@ async function readCategoryInput(
   }
 }
 
-// COMPROBAR QUE EL SLUG NO ESTÉ REPETIDO
-
 async function categorySlugExists(
   env: Env,
   slug: string,
@@ -278,7 +272,9 @@ async function categorySlugExists(
   return result !== null;
 }
 
-async function readProductInput(request: Request): Promise<ProductInput | null> {
+async function readProductInput(
+  request: Request
+): Promise<ProductInput | null> {
   try {
     const body = await request.json() as ProductInput;
 
@@ -585,10 +581,7 @@ export default {
           const result = await env.DB.prepare(`
             INSERT INTO categories (name, slug, active)
             VALUES (?, ?, 1)
-          `).bind(
-            body.name!,
-            body.slug!
-          ).run();
+          `).bind(body.name!, body.slug!).run();
 
           return Response.json({
             success: true,
@@ -597,6 +590,52 @@ export default {
           }, { status: 201 });
         } catch {
           return jsonError("No se pudo crear la categoría.", 500);
+        }
+      }
+
+      // ACTIVAR CATEGORÍA NUEVAMENTE
+      // ESTA RUTA DEBE IR ANTES DE LA RUTA /ID
+
+      const activateMatch = path.match(
+        /^\/api\/admin\/categories\/(\d+)\/activate$/
+      );
+
+      if (activateMatch && method === "PATCH") {
+        const id = Number(activateMatch[1]);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          return jsonError("Identificador de categoría no válido.", 400);
+        }
+
+        try {
+          const existing = await env.DB
+            .prepare("SELECT id, active FROM categories WHERE id = ?")
+            .bind(id)
+            .first<{ id: number; active: number }>();
+
+          if (!existing) {
+            return jsonError("Categoría no encontrada.", 404);
+          }
+
+          if (existing.active === 1) {
+            return Response.json({
+              success: true,
+              message: "La categoría ya está activa."
+            });
+          }
+
+          await env.DB.prepare(`
+            UPDATE categories
+            SET active = 1
+            WHERE id = ?
+          `).bind(id).run();
+
+          return Response.json({
+            success: true,
+            message: "Categoría activada correctamente."
+          });
+        } catch {
+          return jsonError("No se pudo activar la categoría.", 500);
         }
       }
 
@@ -643,11 +682,7 @@ export default {
               UPDATE categories
               SET name = ?, slug = ?
               WHERE id = ?
-            `).bind(
-              body.name!,
-              body.slug!,
-              id
-            ).run();
+            `).bind(body.name!, body.slug!, id).run();
 
             return Response.json({
               success: true,
