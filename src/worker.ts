@@ -534,7 +534,7 @@ export default {
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).bind(
-            body.name.trim(),
+            body.name!.trim(),
             body.description ?? "",
             Math.round(body.price! * 100),
             Math.round((body.cost ?? 0) * 100),
@@ -595,7 +595,7 @@ export default {
                 updated_at = CURRENT_TIMESTAMP
               WHERE id = ?
             `).bind(
-              body.name.trim(),
+              body.name!.trim(),
               body.description ?? "",
               Math.round(body.price! * 100),
               Math.round((body.cost ?? 0) * 100),
