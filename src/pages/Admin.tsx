@@ -42,6 +42,26 @@ interface ProductForm {
   active: boolean;
 }
 
+interface ProductsResponse {
+  success: boolean;
+  products?: Product[];
+  error?: string;
+  message?: string;
+}
+
+interface CategoriesResponse {
+  success: boolean;
+  categories?: Category[];
+  error?: string;
+  message?: string;
+}
+
+interface ProductMutationResponse {
+  success: boolean;
+  error?: string;
+  message?: string;
+}
+
 const emptyForm: ProductForm = {
   name: "",
   description: "",
@@ -154,18 +174,23 @@ export default function Admin() {
         })
       ]);
 
-      const productsData = await productsResponse.json();
-      const categoriesData = await categoriesResponse.json();
+      const productsData: ProductsResponse = await productsResponse.json();
+      const categoriesData: CategoriesResponse = await categoriesResponse.json();
 
       if (!productsResponse.ok || !productsData.success) {
         throw new Error(
-          productsData.error ?? productsData.message ??
+          productsData.error ??
+          productsData.message ??
           "No se pudieron cargar los productos."
         );
       }
 
       if (!categoriesResponse.ok || !categoriesData.success) {
-        throw new Error("No se pudieron cargar las categorías.");
+        throw new Error(
+          categoriesData.error ??
+          categoriesData.message ??
+          "No se pudieron cargar las categorías."
+        );
       }
 
       setProducts(productsData.products ?? []);
@@ -350,11 +375,13 @@ export default function Admin() {
         }
       );
 
-      const data = await response.json();
+      const data: ProductMutationResponse = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(
-          data.error ?? data.message ?? "No se pudo guardar el producto."
+          data.error ??
+          data.message ??
+          "No se pudo guardar el producto."
         );
       }
 
@@ -399,11 +426,11 @@ export default function Admin() {
         }
       );
 
-      const data = await response.json();
+      const data: ProductMutationResponse = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(
-          data.error ?? "No se pudo desactivar el producto."
+          data.error ?? data.message ?? "No se pudo desactivar el producto."
         );
       }
 
