@@ -6,13 +6,13 @@ export interface Env {
 interface ProductRow {
   id: number;
   name: string;
-  description: string;
-  price: number;
-  category: string;
+  description: string | null;
+  price_cents: number;
+  category: string | null;
   stock: number;
   image_url: string | null;
   featured: number;
-  is_active: number;
+  active: number;
 }
 
 export default {
@@ -61,7 +61,10 @@ export default {
     if (url.pathname === "/api/products") {
       if (request.method !== "GET") {
         return Response.json(
-          { success: false, error: "Método no permitido." },
+          {
+            success: false,
+            error: "Método no permitido."
+          },
           { status: 405 }
         );
       }
@@ -70,27 +73,30 @@ export default {
         const result = await env.DB
           .prepare(`
             SELECT
-              id,
-              name,
-              description,
-              price,
-              category,
-              stock,
-              image_url,
-              featured,
-              is_active
-            FROM products
-            WHERE is_active = 1
-            ORDER BY featured DESC, name ASC
+              p.id,
+              p.name,
+              p.description,
+              p.price_cents,
+              c.name AS category,
+              p.stock,
+              p.image_url,
+              p.featured,
+              p.active
+            FROM products p
+            LEFT JOIN categories c
+              ON p.category_id = c.id
+            WHERE p.active = 1
+              AND (c.active = 1 OR c.id IS NULL)
+            ORDER BY p.featured DESC, p.name ASC
           `)
           .all<ProductRow>();
 
         const products = result.results.map((product) => ({
           id: product.id,
           name: product.name,
-          description: product.description,
-          price: product.price,
-          category: product.category,
+          description: product.description ?? "",
+          price: product.price_cents / 100,
+          category: product.category ?? "Otros productos",
           stock: product.stock,
           imageUrl: product.image_url,
           featured: product.featured === 1
@@ -119,7 +125,10 @@ export default {
     // Otras rutas API todavía no implementadas
     if (url.pathname.startsWith("/api/")) {
       return Response.json(
-        { error: "Ruta API no encontrada" },
+        {
+          success: false,
+          error: "Ruta API no encontrada"
+        },
         { status: 404 }
       );
     }
