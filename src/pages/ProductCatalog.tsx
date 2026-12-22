@@ -36,6 +36,19 @@ interface ApiResponse {
   error?: string;
 }
 
+interface OrderApiResponse {
+  success?: boolean;
+  message?: string;
+  error?: string;
+  orderNumber?: string;
+  order_number?: string;
+  order?: {
+    orderNumber?: string;
+    order_number?: string;
+    id?: number;
+  };
+}
+
 interface ProductCatalogProps {
   searchValue?: string;
   onSearchValueChange?: (value: string) => void;
@@ -91,7 +104,11 @@ export default function ProductCatalog({
   const [reservation, setReservation] =
     useState<CustomerReservation | null>(null);
 
-  // Cargar los productos directamente desde Cloudflare D1
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
+
+  // Cargar productos desde Cloudflare D1.
   async function loadProducts() {
     try {
       setLoading(true);
@@ -109,7 +126,9 @@ export default function ProductCatalog({
 
       if (!data.success || !Array.isArray(data.products)) {
         throw new Error(
-          data.error || data.message || "No se pudieron cargar los productos."
+          data.error ||
+          data.message ||
+          "No se pudieron cargar los productos."
         );
       }
 
@@ -121,7 +140,6 @@ export default function ProductCatalog({
       );
 
       setProducts(loadedProducts);
-
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -263,33 +281,193 @@ export default function ProductCatalog({
     );
   }
 
-  function handleReserve(data: CustomerReservation) {
-    setReservation(data);
-    setShowCheckout(false);
-    setShowCart(false);
+  // Enviar la reserva al backend y guardarla en Cloudflare D1.
+  async function handleReserve(data: CustomerReservation) {
+    if (submittingOrder) return;
+
+    if (cart.length === 0) {
+      setCheckoutError("Tu carrito está vacío.");
+      return;
+    }
+
+    try {
+      setSubmittingOrder(true);
+      setCheckoutError("");
+
+      const orderPayload = {
+        customerName: `${data.firstName} ${data.lastName}`.trim(),
+        phone: data.phone,
+        address: data.address,
+        locality: data.municipality,
+        references: data.references || "",
+        instructions: data.instructions || "",
+        contactPreference: data.contactPreference || "",
+        deliveryDate: data.deliveryDate || "",
+        items: cart.map((item) => ({
+          productId: item.id,
+          quantity: item.quantity
+        }))
+      };
+
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        credentials: "same-origin",
+        body: JSON.stringify(orderPayload)
+      });
+
+      let result: OrderApiResponse;
+
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error(
+          "El servidor no devolvió una respuesta válida. Inténtalo nuevamente."
+        );
+      }
+
+      if (!response.ok || result.success === false) {
+        throw new Error(
+          result.error ||
+          result.message ||
+          `No se pudo registrar el pedido. Código: ${response.status}`
+        );
+      }
+
+      const generatedOrderNumber =
+        result.orderNumber ||
+        result.order_number ||
+        result.order?.orderNumber ||
+        result.order?.order_number ||
+        (result.order?.id
+          ? String(result.order.id)
+          : "");
+
+      setOrderNumber(generatedOrderNumber);
+      setReservation(data);
+      setShowCheckout(false);
+      setShowCart(false);
+
+    } catch (error) {
+      setCheckoutError(
+        error instanceof Error
+          ? error.message
+          : "Ocurrió un error al registrar tu pedido."
+      );
+    } finally {
+      setSubmittingOrder(false);
+    }
   }
 
+  // Pantalla de confirmación después de guardar el pedido.
   if (reservation) {
     return (
-      <ReservationConfirmation
-        reservation={reservation}
-        onBack={() => setReservation(null)}
-        onEdit={() => {
-          setReservation(null);
-          setShowCheckout(true);
-        }}
-      />
+      <div>
+        {orderNumber && (
+          <div
+            style={{
+              maxWidth: "650px",
+              margin: "20px auto",
+              padding: "18px",
+              borderRadius: "12px",
+              border: "1px solid #b8ddc1",
+              background: "#f0faf2",
+              textAlign: "center",
+              color: "#245c3b"
+            }}
+          >
+            <p style={{ margin: "0 0 7px", fontWeight: 600 }}>
+              Tu pedido fue registrado correctamente.
+            </p>
+
+            <strong style={{ fontSize: "22px" }}>
+              Orden: {orderNumber}
+            </strong>
+
+            <p style={{ margin: "8px 0 0", fontSize: "13px" }}>
+              Conserva este número para consultar tu pedido.
+            </p>
+          </div>
+        )}
+
+        <ReservationConfirmation
+          reservation={reservation}
+          onBack={() => {
+            setReservation(null);
+            setOrderNumber("");
+            setCart([]);
+          }}
+          onEdit={() => {
+            setReservation(null);
+            setOrderNumber("");
+            setCheckoutError("");
+            setShowCheckout(true);
+          }}
+        />
+      </div>
     );
   }
 
   if (showCheckout) {
     return (
-      <Checkout
-        items={cart}
-        subtotal={cartTotal}
-        onBack={() => setShowCheckout(false)}
-        onReserve={handleReserve}
-      />
+      <div>
+        {checkoutError && (
+          <div
+            role="alert"
+            style={{
+              maxWidth: "650px",
+              margin: "15px auto",
+              padding: "13px 16px",
+              borderRadius: "10px",
+              border: "1px solid #e4aeae",
+              background: "#fff7f7",
+              color: "#a33b3b"
+            }}
+          >
+            <strong>No se pudo completar la reserva.</strong>
+            <p style={{ margin: "6px 0 0", fontSize: "14px" }}>
+              {checkoutError}
+            </p>
+          </div>
+        )}
+
+        {submittingOrder && (
+          <div
+            style={{
+              maxWidth: "650px",
+              margin: "15px auto",
+              padding: "13px",
+              textAlign: "center",
+              color: "#245c3b",
+              background: "#f0faf2",
+              borderRadius: "10px"
+            }}
+          >
+            Registrando tu pedido. Por favor, espera y no cierres esta página...
+          </div>
+        )}
+
+        <div
+          style={{
+            opacity: submittingOrder ? 0.65 : 1,
+            pointerEvents: submittingOrder ? "none" : "auto"
+          }}
+        >
+          <Checkout
+            items={cart}
+            subtotal={cartTotal}
+            onBack={() => {
+              if (!submittingOrder) {
+                setCheckoutError("");
+                setShowCheckout(false);
+              }
+            }}
+            onReserve={handleReserve}
+          />
+        </div>
+      </div>
     );
   }
 
@@ -722,6 +900,7 @@ export default function ProductCatalog({
                 <button
                   type="button"
                   onClick={() => {
+                    setCheckoutError("");
                     setShowCart(false);
                     setShowCheckout(true);
                   }}
