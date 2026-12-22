@@ -6,7 +6,9 @@ import {
   Menu,
   Truck,
   Clock,
-  ShieldCheck
+  ShieldCheck,
+  X,
+  Settings
 } from "lucide-react";
 
 import ProductCatalog from "./ProductCatalog";
@@ -24,6 +26,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("Todos");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <main className="store-container">
@@ -40,13 +43,53 @@ export default function Home() {
         </div>
 
         <div className="header-actions">
-          <button
-            className="icon-button"
-            aria-label="Menú"
-            type="button"
-          >
-            <Menu size={20} />
-          </button>
+
+          <div style={{ position: "relative" }}>
+            <button
+              className="icon-button"
+              aria-label="Menú"
+              aria-expanded={menuOpen}
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+
+            {menuOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 10px)",
+                  right: 0,
+                  width: "220px",
+                  background: "#ffffff",
+                  borderRadius: "12px",
+                  padding: "10px",
+                  boxShadow: "0 8px 28px rgba(0,0,0,0.16)",
+                  border: "1px solid #e5e7eb",
+                  zIndex: 9999
+                }}
+              >
+                <a
+                  href="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#1f2937",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <Settings size={19} />
+                  Administrador
+                </a>
+              </div>
+            )}
+          </div>
 
           <button
             className="icon-button cart-button"
