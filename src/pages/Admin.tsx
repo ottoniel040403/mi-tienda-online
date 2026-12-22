@@ -793,10 +793,6 @@ export default function Admin() {
     (category) => category.active === 1
   );
 
-  const inactiveCategories = categories.filter(
-    (category) => category.active !== 1
-  );
-
   const filteredMovements = movements.filter((movement) => {
     const matchesType =
       movementFilter === "all" ||
