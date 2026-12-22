@@ -27,6 +27,13 @@ interface Product {
   featured?: boolean;
 }
 
+interface ProductCatalogProps {
+  searchValue?: string;
+  onSearchValueChange?: (value: string) => void;
+  selectedCategoryValue?: string;
+  onSelectedCategoryChange?: (value: string) => void;
+}
+
 const products: Product[] = [
   {
     id: 1,
@@ -133,23 +140,58 @@ const categories = [
 const formatPrice = (price: number) =>
   `$${price.toFixed(2)}`;
 
-export default function ProductCatalog() {
+export default function ProductCatalog({
+  searchValue,
+  onSearchValueChange,
+  selectedCategoryValue,
+  onSelectedCategoryChange
+}: ProductCatalogProps) {
   const [cart, setCart] = useState<CheckoutItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState("Todos");
-  const [search, setSearch] = useState("");
+  const [localSelectedCategory, setLocalSelectedCategory] =
+    useState("Todos");
+  const [localSearch, setLocalSearch] = useState("");
   const [showCart, setShowCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const [reservation, setReservation] =
     useState<CustomerReservation | null>(null);
+
+  const search = searchValue ?? localSearch;
+
+  const selectedCategory =
+    selectedCategoryValue ?? localSelectedCategory;
+
+  const isSearchControlled = searchValue !== undefined;
+  const isCategoryControlled =
+    selectedCategoryValue !== undefined;
+
+  function handleSearchChange(value: string) {
+    if (isSearchControlled) {
+      onSearchValueChange?.(value);
+    } else {
+      setLocalSearch(value);
+    }
+  }
+
+  function handleCategoryChange(value: string) {
+    if (isCategoryControlled) {
+      onSelectedCategoryChange?.(value);
+    } else {
+      setLocalSelectedCategory(value);
+    }
+  }
 
   const filteredProducts = products.filter((product) => {
     const matchesCategory =
       selectedCategory === "Todos" ||
       product.category === selectedCategory;
 
-    const matchesSearch = product.name
-      .toLowerCase()
-      .includes(search.toLowerCase());
+    const normalizedSearch = search
+      .trim()
+      .toLowerCase();
+
+    const matchesSearch =
+      product.name.toLowerCase().includes(normalizedSearch) ||
+      product.description.toLowerCase().includes(normalizedSearch);
 
     return matchesCategory && matchesSearch;
   });
@@ -314,68 +356,74 @@ export default function ProductCatalog() {
         </button>
       </header>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "10px",
-          border: "1px solid #dce4dd",
-          borderRadius: "12px",
-          padding: "12px 15px",
-          marginBottom: "20px"
-        }}
-      >
-        <Search size={19} color="#718074" />
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Buscar productos..."
+      {!isSearchControlled && (
+        <div
           style={{
-            border: "none",
-            outline: "none",
-            width: "100%",
-            fontSize: "15px",
-            background: "transparent"
+            display: "flex",
+            alignItems: "center",
+            gap: "10px",
+            border: "1px solid #dce4dd",
+            borderRadius: "12px",
+            padding: "12px 15px",
+            marginBottom: "20px"
           }}
-        />
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          gap: "9px",
-          overflowX: "auto",
-          paddingBottom: "15px",
-          marginBottom: "15px"
-        }}
-      >
-        {categories.map((category) => (
-          <button
-            key={category}
-            type="button"
-            onClick={() => setSelectedCategory(category)}
+        >
+          <Search size={19} color="#718074" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) =>
+              handleSearchChange(event.target.value)
+            }
+            placeholder="Buscar productos..."
             style={{
-              flexShrink: 0,
-              padding: "10px 15px",
-              borderRadius: "30px",
-              border: "1px solid #245c3b",
-              background:
-                selectedCategory === category
-                  ? "#245c3b"
-                  : "white",
-              color:
-                selectedCategory === category
-                  ? "white"
-                  : "#245c3b",
-              cursor: "pointer",
-              fontWeight: 600
+              border: "none",
+              outline: "none",
+              width: "100%",
+              fontSize: "15px",
+              background: "transparent"
             }}
-          >
-            {category}
-          </button>
-        ))}
-      </div>
+          />
+        </div>
+      )}
+
+      {!isCategoryControlled && (
+        <div
+          style={{
+            display: "flex",
+            gap: "9px",
+            overflowX: "auto",
+            paddingBottom: "15px",
+            marginBottom: "15px"
+          }}
+        >
+          {categories.map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => handleCategoryChange(category)}
+              style={{
+                flexShrink: 0,
+                padding: "10px 15px",
+                borderRadius: "30px",
+                border: "1px solid #245c3b",
+                background:
+                  selectedCategory === category
+                    ? "#245c3b"
+                    : "white",
+                color:
+                  selectedCategory === category
+                    ? "white"
+                    : "#245c3b",
+                cursor: "pointer",
+                fontWeight: 600
+              }}
+            >
+              {category}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div
         style={{
