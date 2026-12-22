@@ -1,443 +1,254 @@
-import { useState, type FormEvent } from "react";
 import {
-  ArrowLeft,
+  CheckCircle2,
+  ShoppingBag,
   MapPin,
-  User,
   CalendarDays,
   Banknote,
-  ShoppingBag
+  MessageCircle,
+  ArrowLeft,
+  PackageCheck
 } from "lucide-react";
 
-export interface CheckoutItem {
-  id: number;
-  name: string;
-  price: number;
-  quantity: number;
-}
+import type { CustomerReservation } from "./Checkout";
 
-export interface CustomerReservation {
-  firstName: string;
-  lastName: string;
-  phone: string;
-  address: string;
-  municipality: string;
-  references: string;
-  instructions: string;
-  contactPreference: string;
-  deliveryDate: string;
-  paymentMethod: "Efectivo al recibir";
-  items: CheckoutItem[];
-  subtotal: number;
-}
-
-interface CheckoutProps {
-  items: CheckoutItem[];
-  subtotal: number;
+interface ReservationConfirmationProps {
+  reservation: CustomerReservation;
+  orderNumber: string;
   onBack: () => void;
-  onReserve: (reservation: CustomerReservation) => void;
+  onEdit: () => void;
 }
 
-function formatLocalDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+function formatPrice(price: number): string {
+  return `$${price.toFixed(2)}`;
 }
 
-function calculateDeliveryDate(): string {
-  const now = new Date();
-  const delivery = new Date(now);
+function formatDate(date: string): string {
+  if (!date) return "Pendiente de confirmar";
 
-  if (now.getHours() >= 16) {
-    delivery.setDate(delivery.getDate() + 1);
-  }
-
-  if (delivery.getDay() === 0) {
-    delivery.setDate(delivery.getDate() + 1);
-  }
-
-  return formatLocalDate(delivery);
-}
-
-function formatDeliveryDate(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
 
-  const localDate = new Date(year, month - 1, day, 12);
+  if (!year || !month || !day) return date;
 
-  return localDate.toLocaleDateString("es", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  });
+  return new Date(year, month - 1, day, 12).toLocaleDateString(
+    "es",
+    {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    }
+  );
 }
 
-export default function Checkout({
-  items,
-  subtotal,
+export default function ReservationConfirmation({
+  reservation,
+  orderNumber,
   onBack,
-  onReserve
-}: CheckoutProps) {
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [address, setAddress] = useState("");
-  const [municipality, setMunicipality] = useState("");
-  const [references, setReferences] = useState("");
-  const [instructions, setInstructions] = useState("");
-  const [contactPreference, setContactPreference] =
-    useState("WhatsApp");
+  onEdit
+}: ReservationConfirmationProps) {
+  const customerName =
+    `${reservation.firstName} ${reservation.lastName}`.trim();
 
-  const [formError, setFormError] = useState("");
+  const whatsappMessage = [
+    "Hola, quiero compartir los detalles de mi pedido.",
+    "",
+    `Número de pedido: ${orderNumber}`,
+    `Cliente: ${customerName}`,
+    `Teléfono: ${reservation.phone}`,
+    `Dirección: ${reservation.address}`,
+    `Municipio: ${reservation.municipality}`,
+    `Referencias: ${reservation.references || "No indicadas"}`,
+    `Instrucciones: ${reservation.instructions || "Ninguna"}`,
+    "",
+    "Productos:"
+  ];
 
-  const deliveryDate = calculateDeliveryDate();
+  reservation.items.forEach((item) => {
+    whatsappMessage.push(
+      `- ${item.name} x ${item.quantity}: ${formatPrice(
+        item.price * item.quantity
+      )}`
+    );
+  });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError("");
+  whatsappMessage.push(
+    "",
+    `Subtotal: ${formatPrice(reservation.subtotal)}`,
+    `Entrega estimada: ${formatDate(reservation.deliveryDate)}`,
+    "Forma de pago: Efectivo al recibir",
+    "",
+    "Quedo pendiente de la confirmación de mi pedido."
+  );
 
-    if (items.length === 0) {
-      setFormError("Tu carrito está vacío.");
-      return;
-    }
-
-    if (
-      !firstName.trim() ||
-      !lastName.trim() ||
-      !phone.trim() ||
-      !address.trim() ||
-      !municipality.trim()
-    ) {
-      setFormError("Completa todos los campos obligatorios.");
-      return;
-    }
-
-    const phoneDigits = phone.replace(/\D/g, "");
-
-    if (phoneDigits.length < 7) {
-      setFormError("Introduce un número de teléfono válido.");
-      return;
-    }
-
-    const reservation: CustomerReservation = {
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      phone: phone.trim(),
-      address: address.trim(),
-      municipality: municipality.trim(),
-      references: references.trim(),
-      instructions: instructions.trim(),
-      contactPreference,
-      deliveryDate,
-      paymentMethod: "Efectivo al recibir",
-      items: [...items],
-      subtotal
-    };
-
-    onReserve(reservation);
-  }
-
-  const inputStyle = {
-    width: "100%",
-    padding: "13px 14px",
-    border: "1px solid #dce4dd",
-    borderRadius: "10px",
-    fontSize: "15px",
-    background: "#fff",
-    color: "#26352b",
-    outline: "none",
-    boxSizing: "border-box" as const
-  };
-
-  const labelStyle = {
-    display: "block",
-    marginBottom: "7px",
-    fontWeight: 600,
-    fontSize: "14px",
-    color: "#35463a"
-  };
+  const whatsappUrl =
+    `https://wa.me/?text=${encodeURIComponent(
+      whatsappMessage.join("\n")
+    )}`;
 
   return (
-    <section
-      id="checkout"
+    <main
       style={{
-        maxWidth: "850px",
+        maxWidth: "760px",
         margin: "35px auto",
         padding: "20px",
-        color: "#26352b"
+        color: "#26352b",
+        fontFamily: "Arial, sans-serif"
       }}
     >
-      <button
-        type="button"
-        onClick={onBack}
+      <section
         style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          border: 0,
-          background: "transparent",
-          color: "#16834d",
-          fontWeight: 600,
-          cursor: "pointer",
-          marginBottom: "22px"
+          background: "#fff",
+          border: "1px solid #e3ebe4",
+          borderRadius: "18px",
+          padding: "28px 22px",
+          boxShadow: "0 5px 20px rgba(0,0,0,0.04)"
         }}
       >
-        <ArrowLeft size={19} />
-        Volver al carrito
-      </button>
-
-      <div style={{ marginBottom: "25px" }}>
-        <span
-          style={{
-            color: "#16834d",
-            fontSize: "12px",
-            fontWeight: 700,
-            letterSpacing: "1.5px"
-          }}
-        >
-          FINALIZAR RESERVA
-        </span>
-
-        <h2 style={{ fontSize: "28px", margin: "8px 0" }}>
-          Datos de entrega
-        </h2>
-
-        <p style={{ color: "#69766d", margin: 0 }}>
-          Completa tus datos para que podamos llevar tu pedido.
-          No necesitas crear una cuenta.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit}>
-        {formError && (
-          <div
-            role="alert"
-            style={{
-              padding: "13px 15px",
-              marginBottom: "18px",
-              borderRadius: "10px",
-              border: "1px solid #e4aeae",
-              background: "#fff7f7",
-              color: "#a33b3b",
-              fontSize: "14px"
-            }}
-          >
-            {formError}
-          </div>
-        )}
-
         <div
           style={{
-            background: "#fff",
-            border: "1px solid #e5ebe6",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
+            textAlign: "center",
+            marginBottom: "28px"
           }}
         >
-          <h3 style={{ marginTop: 0 }}>
-            <User size={19} style={{ verticalAlign: "middle" }} />{" "}
-            Información personal
-          </h3>
+          <CheckCircle2
+            size={65}
+            color="#16834d"
+            strokeWidth={1.7}
+          />
 
-          <div
+          <h1
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: "16px"
+              fontSize: "27px",
+              margin: "15px 0 8px"
             }}
           >
-            <div>
-              <label style={labelStyle}>Nombre *</label>
-              <input
-                style={inputStyle}
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-                placeholder="Tu nombre"
-                required
-                maxLength={100}
-                autoComplete="given-name"
-              />
-            </div>
+            ¡Pedido registrado!
+          </h1>
 
-            <div>
-              <label style={labelStyle}>Apellidos *</label>
-              <input
-                style={inputStyle}
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-                placeholder="Tus apellidos"
-                required
-                maxLength={100}
-                autoComplete="family-name"
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Teléfono *</label>
-              <input
-                style={inputStyle}
-                type="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="Número de contacto"
-                required
-                maxLength={30}
-                autoComplete="tel"
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Preferencia de contacto</label>
-              <select
-                style={inputStyle}
-                value={contactPreference}
-                onChange={(event) =>
-                  setContactPreference(event.target.value)
-                }
-              >
-                <option value="WhatsApp">WhatsApp</option>
-                <option value="Llamada telefónica">
-                  Llamada telefónica
-                </option>
-                <option value="Cualquiera">Cualquiera</option>
-              </select>
-            </div>
-          </div>
+          <p
+            style={{
+              color: "#69766d",
+              lineHeight: 1.6,
+              margin: 0
+            }}
+          >
+            Hemos recibido tu solicitud. La tienda deberá
+            confirmar los detalles de tu entrega.
+          </p>
         </div>
 
         <div
           style={{
-            background: "#fff",
-            border: "1px solid #e5ebe6",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
+            background: "#f0f8f2",
+            border: "1px solid #d8eadc",
+            borderRadius: "13px",
+            padding: "18px",
+            textAlign: "center",
+            marginBottom: "24px"
           }}
         >
-          <h3 style={{ marginTop: 0 }}>
-            <MapPin size={19} style={{ verticalAlign: "middle" }} />{" "}
-            Dirección de entrega
-          </h3>
-
-          <div style={{ display: "grid", gap: "16px" }}>
-            <div>
-              <label style={labelStyle}>Dirección completa *</label>
-              <input
-                style={inputStyle}
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                placeholder="Calle, número, edificio o casa"
-                required
-                maxLength={500}
-                autoComplete="street-address"
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>
-                Municipio o localidad *
-              </label>
-              <input
-                style={inputStyle}
-                value={municipality}
-                onChange={(event) =>
-                  setMunicipality(event.target.value)
-                }
-                placeholder="Indica tu municipio"
-                required
-                maxLength={150}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Puntos de referencia</label>
-              <textarea
-                style={{
-                  ...inputStyle,
-                  minHeight: "75px",
-                  resize: "vertical"
-                }}
-                value={references}
-                onChange={(event) => setReferences(event.target.value)}
-                placeholder="Ejemplo: casa frente al parque..."
-                maxLength={1000}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>
-                Instrucciones para el repartidor
-              </label>
-              <textarea
-                style={{
-                  ...inputStyle,
-                  minHeight: "75px",
-                  resize: "vertical"
-                }}
-                value={instructions}
-                onChange={(event) =>
-                  setInstructions(event.target.value)
-                }
-                placeholder="Indicaciones adicionales..."
-                maxLength={1000}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "#f2f8f3",
-            border: "1px solid #dcebdd",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>
-            <CalendarDays
-              size={19}
-              style={{ verticalAlign: "middle" }}
-            />{" "}
-            Información de entrega
-          </h3>
-
-          <p style={{ marginBottom: "8px" }}>
-            Fecha estimada:
+          <p
+            style={{
+              margin: "0 0 7px",
+              color: "#69766d",
+              fontSize: "13px"
+            }}
+          >
+            NÚMERO DE PEDIDO
           </p>
 
           <strong
             style={{
-              fontSize: "18px",
+              fontSize: "27px",
               color: "#16834d",
-              textTransform: "capitalize"
+              wordBreak: "break-word"
             }}
           >
-            {formatDeliveryDate(deliveryDate)}
+            {orderNumber}
           </strong>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            Los pedidos realizados antes de las 4:00 p. m.
-            tienen entrega estimada para el mismo día.
-            Después de esa hora, para el día siguiente.
-            Los domingos se trasladan al lunes.
-          </p>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            La fecha es provisional y podrá ser confirmada o
-            modificada por la tienda.
-          </p>
         </div>
 
         <div
           style={{
-            background: "#fff",
-            border: "1px solid #e5ebe6",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
+            display: "grid",
+            gap: "17px",
+            marginBottom: "25px"
+          }}
+        >
+          <div>
+            <h3 style={{ margin: "0 0 10px" }}>
+              <PackageCheck
+                size={19}
+                style={{ verticalAlign: "middle" }}
+              />{" "}
+              Datos del cliente
+            </h3>
+
+            <p style={{ margin: "5px 0" }}>
+              <strong>Nombre:</strong> {customerName}
+            </p>
+
+            <p style={{ margin: "5px 0" }}>
+              <strong>Teléfono:</strong> {reservation.phone}
+            </p>
+          </div>
+
+          <div>
+            <h3 style={{ margin: "0 0 10px" }}>
+              <MapPin
+                size={19}
+                style={{ verticalAlign: "middle" }}
+              />{" "}
+              Dirección de entrega
+            </h3>
+
+            <p style={{ margin: "5px 0" }}>
+              {reservation.address}
+            </p>
+
+            <p style={{ margin: "5px 0" }}>
+              {reservation.municipality}
+            </p>
+
+            {reservation.references && (
+              <p style={{ margin: "5px 0", color: "#69766d" }}>
+                Referencias: {reservation.references}
+              </p>
+            )}
+
+            {reservation.instructions && (
+              <p style={{ margin: "5px 0", color: "#69766d" }}>
+                Instrucciones: {reservation.instructions}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <h3 style={{ margin: "0 0 10px" }}>
+              <CalendarDays
+                size={19}
+                style={{ verticalAlign: "middle" }}
+              />{" "}
+              Entrega estimada
+            </h3>
+
+            <p
+              style={{
+                textTransform: "capitalize",
+                margin: 0,
+                color: "#16834d",
+                fontWeight: 700
+              }}
+            >
+              {formatDate(reservation.deliveryDate)}
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            borderTop: "1px solid #e5ebe6",
+            paddingTop: "20px"
           }}
         >
           <h3 style={{ marginTop: 0 }}>
@@ -445,17 +256,17 @@ export default function Checkout({
               size={19}
               style={{ verticalAlign: "middle" }}
             />{" "}
-            Resumen de tu pedido
+            Productos reservados
           </h3>
 
-          {items.map((item) => (
+          {reservation.items.map((item) => (
             <div
               key={item.id}
               style={{
                 display: "flex",
                 justifyContent: "space-between",
                 gap: "12px",
-                padding: "9px 0",
+                padding: "10px 0",
                 borderBottom: "1px solid #edf0ed"
               }}
             >
@@ -464,7 +275,7 @@ export default function Checkout({
               </span>
 
               <strong>
-                ${(item.price * item.quantity).toFixed(2)}
+                {formatPrice(item.price * item.quantity)}
               </strong>
             </div>
           ))}
@@ -474,76 +285,122 @@ export default function Checkout({
               display: "flex",
               justifyContent: "space-between",
               marginTop: "18px",
-              fontSize: "19px"
+              fontSize: "20px"
             }}
           >
             <strong>Subtotal</strong>
-            <strong>${subtotal.toFixed(2)}</strong>
-          </div>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            El costo de entrega, si corresponde, se confirmará
-            antes de finalizar el pedido.
-          </p>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              padding: "13px",
-              background: "#f7f9f6",
-              borderRadius: "10px"
-            }}
-          >
-            <Banknote size={23} color="#16834d" />
-
-            <div>
-              <strong>Pago en efectivo al recibir</strong>
-
-              <p
-                style={{
-                  margin: "4px 0 0",
-                  fontSize: "13px",
-                  color: "#69766d"
-                }}
-              >
-                No se realizan pagos en línea.
-              </p>
-            </div>
+            <strong style={{ color: "#16834d" }}>
+              {formatPrice(reservation.subtotal)}
+            </strong>
           </div>
         </div>
 
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "12px",
+            background: "#f5f8f4",
+            borderRadius: "12px",
+            padding: "15px",
+            marginTop: "22px"
+          }}
+        >
+          <Banknote size={27} color="#16834d" />
+
+          <div>
+            <strong>Efectivo al recibir</strong>
+            <p
+              style={{
+                margin: "4px 0 0",
+                fontSize: "13px",
+                color: "#69766d"
+              }}
+            >
+              No necesitas realizar ningún pago por Internet.
+            </p>
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#fff8e9",
+            border: "1px solid #f0dfb8",
+            borderRadius: "11px",
+            padding: "14px",
+            marginTop: "18px",
+            fontSize: "13px",
+            lineHeight: 1.6,
+            color: "#765c27"
+          }}
+        >
+          Tu pedido está registrado y pendiente de confirmación
+          por parte de la tienda. La fecha de entrega es estimada.
+        </div>
+
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: "9px",
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "15px",
+            marginTop: "22px",
+            borderRadius: "11px",
+            background: "#16834d",
+            color: "#fff",
+            textDecoration: "none",
+            fontWeight: 700
+          }}
+        >
+          <MessageCircle size={20} />
+          Compartir pedido por WhatsApp
+        </a>
+
         <button
-          type="submit"
-          disabled={items.length === 0}
+          type="button"
+          onClick={onEdit}
           style={{
             width: "100%",
-            padding: "16px",
-            border: 0,
-            borderRadius: "11px",
-            background: items.length > 0 ? "#16834d" : "#9ba99f",
-            color: "#fff",
-            fontSize: "16px",
-            fontWeight: 700,
-            cursor: items.length > 0 ? "pointer" : "not-allowed"
+            padding: "13px",
+            marginTop: "10px",
+            border: "1px solid #dce4dd",
+            borderRadius: "10px",
+            background: "#fff",
+            color: "#245c3b",
+            fontWeight: 600,
+            cursor: "pointer"
           }}
         >
-          Confirmar y registrar mi reserva
+          Volver a los datos de entrega
         </button>
 
-        <p
+        <button
+          type="button"
+          onClick={onBack}
           style={{
-            textAlign: "center",
-            color: "#7b867e",
-            fontSize: "12px",
-            marginTop: "14px"
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: "8px",
+            width: "100%",
+            padding: "13px",
+            marginTop: "8px",
+            border: "none",
+            background: "transparent",
+            color: "#69766d",
+            cursor: "pointer"
           }}
         >
-          Tus datos se utilizarán para gestionar la entrega
-          de tu pedido.
-        </p>
-      </form>
-    </section>
+          <ArrowLeft size={17} />
+          Volver a la tienda
+        </button>
+      </section>
+    </main>
   );
 }
