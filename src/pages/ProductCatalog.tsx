@@ -148,21 +148,55 @@ export default function ProductCatalog({
         }
       });
 
-      const data: ApiResponse = await response.json();
+      let data: unknown;
 
-      if (!response.ok || data.success === false) {
+      try {
+        data = await response.json();
+      } catch {
         throw new Error(
-          data.error ||
-          data.message ||
+          "El servidor no devolvió una respuesta JSON válida."
+        );
+      }
+
+      if (!response.ok) {
+        const errorData = data as ApiResponse;
+
+        throw new Error(
+          errorData.error ||
+          errorData.message ||
           `Error del servidor: ${response.status}`
         );
       }
 
-      if (!Array.isArray(data.products)) {
-        throw new Error("El servidor no devolvió una lista de productos válida.");
+      let apiProducts: ApiProduct[];
+
+      // El servidor puede devolver directamente una lista:
+      // [{ id: 1, name: "Arroz", ... }]
+      if (Array.isArray(data)) {
+        apiProducts = data as ApiProduct[];
+      } else {
+        // También aceptamos la respuesta en formato:
+        // { success: true, products: [...] }
+        const objectData = data as ApiResponse;
+
+        if (objectData.success === false) {
+          throw new Error(
+            objectData.error ||
+            objectData.message ||
+            "El servidor indicó que no se pudieron cargar los productos."
+          );
+        }
+
+        if (Array.isArray(objectData.products)) {
+          apiProducts = objectData.products;
+        } else {
+          throw new Error(
+            "El servidor no devolvió una lista de productos válida."
+          );
+        }
       }
 
-      setProducts(data.products.map(normalizeProduct));
+      setProducts(apiProducts.map(normalizeProduct));
     } catch (error) {
       setLoadError(
         error instanceof Error
