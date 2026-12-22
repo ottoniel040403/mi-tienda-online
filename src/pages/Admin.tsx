@@ -15,8 +15,16 @@ import {
   Plus,
   ChevronRight
 } from "lucide-react";
-  ChevronRight
-} from "lucide-react";
+
+type AdminSection =
+  | "overview"
+  | "orders"
+  | "products"
+  | "categories"
+  | "inventory"
+  | "customers"
+  | "reports"
+  | "settings";
 
 type AdminSection =
   | "overview"
