@@ -470,7 +470,7 @@ async function listInventoryMovements(env: Env, url: URL) {
   return result.results;
 }
 
-// REGISTRAR ENTRADAS Y DEVOLUCIONES: CREAR UN LOTE NUEVO
+// REGISTRAR ENTRADAS Y DEVOLUCIONES
 
 async function registerInboundMovement(
   env: Env,
@@ -507,79 +507,88 @@ async function registerInboundMovement(
   const lotNumber = body.lotNumber?.trim() || null;
   const expirationDate = body.expirationDate ?? null;
 
-  const statements = [
-    env.DB.prepare(`
-      INSERT INTO inventory_lots (
-        product_id, supplier_id, lot_number,
-        expiration_date, initial_quantity,
-        available_quantity, unit_cost_cents,
-        status, is_opening, notes
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)
-    `).bind(
-      product.id, supplierId, lotNumber, expirationDate,
-      quantity, quantity, unitCost, note
-    ),
+  try {
+    const statements = [
+      env.DB.prepare(`
+        INSERT INTO inventory_lots (
+          product_id, supplier_id, lot_number,
+          expiration_date, initial_quantity,
+          available_quantity, unit_cost_cents,
+          status, is_opening, notes
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)
+      `).bind(
+        product.id, supplierId, lotNumber, expirationDate,
+        quantity, quantity, unitCost, note
+      ),
 
-    env.DB.prepare(`
-      UPDATE products
-      SET stock = stock + ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND stock = ? AND changes() = 1
-    `).bind(quantity, product.id, previousStock),
+      env.DB.prepare(`
+        UPDATE products
+        SET stock = stock + ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND stock = ? AND changes() = 1
+      `).bind(quantity, product.id, previousStock),
 
-    env.DB.prepare(`
-      INSERT INTO inventory_movements (
-        product_id, movement_type, quantity,
-        previous_stock, new_stock, note, performed_by
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?
-      WHERE changes() = 1
-    `).bind(
-      product.id, type, quantity, previousStock,
-      newStock, note, session.email
-    ),
+      env.DB.prepare(`
+        INSERT INTO inventory_movements (
+          product_id, movement_type, quantity,
+          previous_stock, new_stock, note, performed_by
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?
+        WHERE changes() = 1
+      `).bind(
+        product.id, type, quantity, previousStock,
+        newStock, note, session.email
+      ),
 
-    env.DB.prepare(`
-      INSERT INTO inventory_movement_lots (
-        movement_id, lot_id, quantity
-      )
-      VALUES (
-        last_insert_rowid(),
-        (SELECT id FROM inventory_lots
-         WHERE product_id = ? AND is_opening = 0
-         ORDER BY id DESC LIMIT 1),
-        CASE WHEN changes() = 1 THEN ? ELSE 0 END
-      )
-    `).bind(product.id, quantity)
-  ];
+      // La cantidad cero provoca un error CHECK si falló
+      // cualquiera de las operaciones anteriores.
+      env.DB.prepare(`
+        INSERT INTO inventory_movement_lots (
+          movement_id, lot_id, quantity
+        )
+        SELECT
+          (SELECT id FROM inventory_movements
+           WHERE product_id = ? ORDER BY id DESC LIMIT 1),
+          (SELECT id FROM inventory_lots
+           WHERE product_id = ? AND is_opening = 0
+           ORDER BY id DESC LIMIT 1),
+          CASE WHEN changes() = 1 THEN ? ELSE 0 END
+      `).bind(product.id, product.id, quantity)
+    ];
 
-  const results = await env.DB.batch(statements);
+    const results = await env.DB.batch(statements);
 
-  if (
-    results[1].meta.changes !== 1 ||
-    results[2].meta.changes !== 1 ||
-    results[3].meta.changes !== 1
-  ) {
+    if (
+      results[1].meta.changes !== 1 ||
+      results[2].meta.changes !== 1 ||
+      results[3].meta.changes !== 1
+    ) {
+      return jsonError(
+        "No se pudo confirmar la entrada. Comprueba el inventario antes de volver a intentarlo.",
+        409
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Entrada registrada y lote creado correctamente.",
+      movement: {
+        productId: product.id,
+        productName: product.name,
+        movementType: type,
+        quantity,
+        previousStock,
+        newStock,
+        note,
+        performedBy: session.email
+      }
+    }, { status: 201 });
+  } catch {
     return jsonError(
-      "El inventario cambió durante la operación. Actualiza e inténtalo nuevamente.",
+      "La entrada no pudo completarse. La operación se revirtió para proteger el inventario.",
       409
     );
   }
-
-  return Response.json({
-    success: true,
-    message: "Entrada registrada y lote creado correctamente.",
-    movement: {
-      productId: product.id,
-      productName: product.name,
-      movementType: type,
-      quantity,
-      previousStock,
-      newStock,
-      note,
-      performedBy: session.email
-    }
-  }, { status: 201 });
 }
 
 // REGISTRAR SALIDAS: CONSUMIR LOTES POR FEFO
@@ -606,9 +615,11 @@ async function registerOutboundMovement(
   let expiryCondition = "";
 
   if (type === "expired") {
-    expiryCondition = "AND expiration_date IS NOT NULL AND expiration_date <= date('now')";
+    expiryCondition =
+      "AND expiration_date IS NOT NULL AND expiration_date <= date('now')";
   } else if (type === "sale" || type === "exit") {
-    expiryCondition = "AND (expiration_date IS NULL OR expiration_date > date('now'))";
+    expiryCondition =
+      "AND (expiration_date IS NULL OR expiration_date > date('now'))";
   }
 
   const lotsResult = await env.DB.prepare(`
@@ -645,6 +656,8 @@ async function registerOutboundMovement(
     );
   }
 
+  // Los IDs proceden de la consulta numérica a D1.
+  // Las cantidades también son enteros validados.
   const caseExpression = allocations
     .map(item => `WHEN ${item.id} THEN ${item.quantity}`)
     .join(" ");
@@ -685,7 +698,10 @@ async function registerOutboundMovement(
       AND stock = ?
       AND stock >= ?
       AND changes() = ?
-  `).bind(quantity, product.id, previousStock, quantity, allocations.length);
+  `).bind(
+    quantity, product.id, previousStock,
+    quantity, allocations.length
+  );
 
   const movementInsert = env.DB.prepare(`
     INSERT INTO inventory_movements (
@@ -701,47 +717,71 @@ async function registerOutboundMovement(
 
   const statements = [lotUpdate, productUpdate, movementInsert];
 
-  for (const allocation of allocations) {
-    statements.push(env.DB.prepare(`
-      INSERT INTO inventory_movement_lots (
-        movement_id, lot_id, quantity
-      )
-      VALUES (
-        last_insert_rowid(),
-        ?,
-        CASE WHEN changes() = 1 THEN ? ELSE 0 END
-      )
-    `).bind(allocation.id, allocation.quantity));
-  }
+  allocations.forEach((allocation, index) => {
+    if (index === 0) {
+      // Primera relación: comprueba que el movimiento se insertó.
+      // Si no existe, la restricción CHECK fuerza el rollback.
+      statements.push(env.DB.prepare(`
+        INSERT INTO inventory_movement_lots (
+          movement_id, lot_id, quantity
+        )
+        SELECT
+          (SELECT id FROM inventory_movements
+           WHERE product_id = ? ORDER BY id DESC LIMIT 1),
+          ?,
+          CASE WHEN changes() = 1 THEN ? ELSE 0 END
+      `).bind(product.id, allocation.id, allocation.quantity));
+    } else {
+      // Las siguientes relaciones utilizan el mismo movimiento.
+      statements.push(env.DB.prepare(`
+        INSERT INTO inventory_movement_lots (
+          movement_id, lot_id, quantity
+        )
+        SELECT
+          (SELECT id FROM inventory_movements
+           WHERE product_id = ? ORDER BY id DESC LIMIT 1),
+          ?,
+          ?
+      `).bind(product.id, allocation.id, allocation.quantity));
+    }
+  });
 
-  const results = await env.DB.batch(statements);
+  try {
+    const results = await env.DB.batch(statements);
 
-  if (
-    results[0].meta.changes !== allocations.length ||
-    results[1].meta.changes !== 1 ||
-    results[2].meta.changes !== 1
-  ) {
+    if (
+      results[0].meta.changes !== allocations.length ||
+      results[1].meta.changes !== 1 ||
+      results[2].meta.changes !== 1 ||
+      results.slice(3).some(result => result.meta.changes !== 1)
+    ) {
+      return jsonError(
+        "No se pudo confirmar la salida. Comprueba el inventario antes de volver a intentarlo.",
+        409
+      );
+    }
+
+    return Response.json({
+      success: true,
+      message: "Movimiento registrado y lotes actualizados correctamente.",
+      movement: {
+        productId: product.id,
+        productName: product.name,
+        movementType: type,
+        quantity,
+        previousStock,
+        newStock,
+        note,
+        performedBy: session.email,
+        lots: allocations
+      }
+    }, { status: 201 });
+  } catch {
     return jsonError(
-      "El inventario cambió durante la operación. Actualiza e inténtalo nuevamente.",
+      "La salida no pudo completarse. La operación se revirtió para proteger el inventario.",
       409
     );
   }
-
-  return Response.json({
-    success: true,
-    message: "Movimiento registrado y lotes actualizados correctamente.",
-    movement: {
-      productId: product.id,
-      productName: product.name,
-      movementType: type,
-      quantity,
-      previousStock,
-      newStock,
-      note,
-      performedBy: session.email,
-      lots: allocations
-    }
-  }, { status: 201 });
 }
 
 export default {
@@ -1211,70 +1251,120 @@ export default {
             );
           }
 
-          // El stock inicial se registra como lote de apertura.
-          const result = await env.DB.prepare(`
-            INSERT INTO products (
-              name, description, price_cents, cost_cents,
-              category_id, stock, minimum_stock, image_url,
-              featured, active
-            )
-            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
-          `).bind(
-            body.name!.trim(),
-            body.description ?? "",
-            Math.round(body.price! * 100),
-            Math.round((body.cost ?? 0) * 100),
-            body.categoryId ?? null,
-            body.minimumStock ?? 0,
-            body.imageUrl ?? null,
-            body.featured ? 1 : 0,
-            body.active === false ? 0 : 1
-          ).run();
+          const openingStock = body.stock!;
+          const openingCost = Math.round((body.cost ?? 0) * 100);
 
-          const productId = Number(result.meta.last_row_id);
+          if (openingStock === 0) {
+            const result = await env.DB.prepare(`
+              INSERT INTO products (
+                name, description, price_cents, cost_cents,
+                category_id, stock, minimum_stock, image_url,
+                featured, active
+              )
+              VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+            `).bind(
+              body.name!.trim(),
+              body.description ?? "",
+              Math.round(body.price! * 100),
+              openingCost,
+              body.categoryId ?? null,
+              body.minimumStock ?? 0,
+              body.imageUrl ?? null,
+              body.featured ? 1 : 0,
+              body.active === false ? 0 : 1
+            ).run();
 
-          if (body.stock! > 0) {
-            const openingResult = await env.DB.batch([
-              env.DB.prepare(`
-                INSERT INTO inventory_lots (
-                  product_id, lot_number, initial_quantity,
-                  available_quantity, unit_cost_cents,
-                  status, is_opening, notes
-                )
-                VALUES (?, ?, ?, ?, ?, 'active', 1, 'Stock inicial del producto')
-              `).bind(
-                productId,
-                `APERTURA-${productId}`,
-                body.stock!,
-                body.stock!,
-                Math.round((body.cost ?? 0) * 100)
-              ),
-
-              env.DB.prepare(`
-                UPDATE products
-                SET stock = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND stock = 0 AND changes() = 1
-              `).bind(body.stock!, productId)
-            ]);
-
-            if (openingResult[1].meta.changes !== 1) {
-              return jsonError(
-                "El producto se creó, pero no se pudo registrar su lote inicial. Revisa el inventario antes de continuar.",
-                500
-              );
-            }
+            return Response.json({
+              success: true,
+              message: "Producto creado correctamente.",
+              id: Number(result.meta.last_row_id)
+            }, { status: 201 });
           }
+
+          // Crear producto, lote de apertura y stock en una sola
+          // transacción. Si falla la actualización del stock,
+          // el último UPDATE viola el CHECK y revierte el batch.
+          const statements = [
+            env.DB.prepare(`
+              INSERT INTO products (
+                name, description, price_cents, cost_cents,
+                category_id, stock, minimum_stock, image_url,
+                featured, active
+              )
+              VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+            `).bind(
+              body.name!.trim(),
+              body.description ?? "",
+              Math.round(body.price! * 100),
+              openingCost,
+              body.categoryId ?? null,
+              body.minimumStock ?? 0,
+              body.imageUrl ?? null,
+              body.featured ? 1 : 0,
+              body.active === false ? 0 : 1
+            ),
+
+            env.DB.prepare(`
+              INSERT INTO inventory_lots (
+                product_id, lot_number, initial_quantity,
+                available_quantity, unit_cost_cents,
+                status, is_opening, notes
+              )
+              SELECT id, 'APERTURA-' || id, ?, ?, ?,
+                'active', 1, 'Stock inicial del producto'
+              FROM products
+              ORDER BY id DESC
+              LIMIT 1
+            `).bind(openingStock, openingStock, openingCost),
+
+            env.DB.prepare(`
+              UPDATE products
+              SET stock = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE id = (
+                SELECT id FROM products ORDER BY id DESC LIMIT 1
+              )
+              AND stock = 0
+              AND changes() = 1
+            `).bind(openingStock),
+
+            // Si el UPDATE anterior no afectó una fila, este
+            // UPDATE intenta violar el CHECK de cantidad del lote.
+            env.DB.prepare(`
+              UPDATE inventory_lots
+              SET available_quantity = -1
+              WHERE id = (
+                SELECT id FROM inventory_lots
+                WHERE is_opening = 1
+                ORDER BY id DESC LIMIT 1
+              )
+              AND changes() != 1
+            `)
+          ];
+
+          const results = await env.DB.batch(statements);
+
+          if (
+            results[1].meta.changes !== 1 ||
+            results[2].meta.changes !== 1
+          ) {
+            return jsonError(
+              "No se pudo registrar el stock inicial. La operación fue revertida.",
+              409
+            );
+          }
+
+          const created = await env.DB.prepare(`
+            SELECT id FROM products ORDER BY id DESC LIMIT 1
+          `).first<{ id: number }>();
 
           return Response.json({
             success: true,
-            message: "Producto creado correctamente.",
-            id: productId
+            message: "Producto y lote inicial creados correctamente.",
+            id: created?.id
           }, { status: 201 });
-        } catch (error) {
+        } catch {
           return jsonError(
-            error instanceof Error
-              ? error.message
-              : "No se pudo crear el producto.",
+            "No se pudo crear el producto o su lote inicial. Comprueba los datos y vuelve a intentarlo.",
             500
           );
         }
@@ -1310,7 +1400,6 @@ export default {
 
             if (!existing) return jsonError("Producto no encontrado.", 404);
 
-            // El stock solo puede cambiar mediante movimientos de inventario.
             if (body.stock !== existing.stock) {
               return jsonError(
                 "No puedes cambiar el stock desde la ficha del producto. Registra una entrada, salida o ajuste en el módulo de inventario.",
