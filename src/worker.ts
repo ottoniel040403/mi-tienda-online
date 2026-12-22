@@ -168,7 +168,11 @@ interface ProductListRow extends ProductRow {
   category_name?: string | null;
 }
 
-function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
+function json(
+  data: unknown,
+  status = 200,
+  headers: HeadersInit = {}
+): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -179,7 +183,10 @@ function json(data: unknown, status = 200, headers: HeadersInit = {}): Response 
   });
 }
 
-function jsonError(message: string, status = 400): Response {
+function jsonError(
+  message: string,
+  status = 400
+): Response {
   return json({ error: message }, status);
 }
 
@@ -354,7 +361,10 @@ async function verifySession(
   }
 }
 
-function getCookie(request: Request, name: string): string | null {
+function getCookie(
+  request: Request,
+  name: string
+): string | null {
   const cookieHeader = request.headers.get("Cookie");
 
   if (!cookieHeader) {
@@ -385,7 +395,10 @@ async function getAdminSession(
   request: Request,
   env: Env
 ): Promise<AdminSession | null> {
-  if (!env.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32) {
+  if (
+    !env.ADMIN_SESSION_SECRET ||
+    env.ADMIN_SESSION_SECRET.length < 32
+  ) {
     return null;
   }
 
@@ -439,7 +452,6 @@ async function readJson(
     return null;
   }
 }
-
 async function readCategoryInput(
   request: Request
 ): Promise<CategoryInput | null> {
@@ -473,21 +485,15 @@ async function readCategoryInput(
         ? body.imageUrl.trim()
         : null;
 
-  const active =
-    typeof body.active === "boolean" ? body.active : true;
-
-  const sortOrder =
-    validInteger(body.sortOrder, 0, 100_000)
-      ? body.sortOrder
-      : 0;
-
   return {
     name,
     slug,
     description,
     imageUrl,
-    active,
-    sortOrder,
+    active: typeof body.active === "boolean" ? body.active : true,
+    sortOrder: validInteger(body.sortOrder, 0, 100000)
+      ? body.sortOrder
+      : 0,
   };
 }
 
@@ -536,14 +542,14 @@ async function readProductInput(
   const stock =
     body.stock === undefined && !isNew
       ? 0
-      : validInteger(body.stock, 0, 1_000_000)
+      : validInteger(body.stock, 0, 1000000)
         ? body.stock
         : 0;
 
   const minimumStock =
     body.minimumStock === undefined
       ? 0
-      : validInteger(body.minimumStock, 0, 1_000_000)
+      : validInteger(body.minimumStock, 0, 1000000)
         ? body.minimumStock
         : -1;
 
@@ -551,29 +557,21 @@ async function readProductInput(
     return null;
   }
 
-  const description =
-    body.description == null
-      ? null
-      : typeof body.description === "string"
-        ? body.description.trim().slice(0, 2000)
-        : null;
-
-  const imageUrl =
-    body.imageUrl == null || body.imageUrl === ""
-      ? null
-      : validText(body.imageUrl, 1, 2000)
-        ? body.imageUrl.trim()
-        : null;
-
   return {
     name: body.name.trim(),
-    description,
+    description:
+      typeof body.description === "string"
+        ? body.description.trim().slice(0, 2000)
+        : null,
     priceCents,
     costCents,
     categoryId,
     stock,
     minimumStock,
-    imageUrl,
+    imageUrl:
+      typeof body.imageUrl === "string" && body.imageUrl.trim()
+        ? body.imageUrl.trim().slice(0, 2000)
+        : null,
     featured: body.featured === true,
     active: body.active !== false,
   };
@@ -642,27 +640,19 @@ async function listProducts(
 
   return result.results ?? [];
 }
+
 async function readInventoryMovement(
   request: Request
 ): Promise<InventoryMovementInput | null> {
   const body = await readJson(request);
 
-  if (!body) {
-    return null;
-  }
-
-  if (!validInteger(body.productId, 1)) {
-    return null;
-  }
-
   if (
+    !body ||
+    !validInteger(body.productId, 1) ||
     typeof body.movementType !== "string" ||
-    !MOVEMENT_TYPES.includes(body.movementType as MovementType)
+    !MOVEMENT_TYPES.includes(body.movementType as MovementType) ||
+    !validInteger(body.quantity, 1, 1000000)
   ) {
-    return null;
-  }
-
-  if (!validInteger(body.quantity, 1, 1_000_000)) {
     return null;
   }
 
@@ -715,7 +705,11 @@ async function readInventoryMovement(
 
   let unitCostCents: number | null = null;
 
-  if (body.unitCost !== undefined && body.unitCost !== null && body.unitCost !== "") {
+  if (
+    body.unitCost !== undefined &&
+    body.unitCost !== null &&
+    body.unitCost !== ""
+  ) {
     unitCostCents = moneyToCents(body.unitCost);
 
     if (unitCostCents === null) {
@@ -723,24 +717,20 @@ async function readInventoryMovement(
     }
   }
 
-  const note =
-    typeof body.note === "string"
-      ? body.note.trim().slice(0, 1000)
-      : null;
-
-  const lotNumber =
-    typeof body.lotNumber === "string"
-      ? body.lotNumber.trim().slice(0, 100)
-      : null;
-
   return {
     productId: body.productId,
     movementType: body.movementType as MovementType,
     quantity: body.quantity,
-    note,
+    note:
+      typeof body.note === "string"
+        ? body.note.trim().slice(0, 1000)
+        : null,
     adjustmentDirection,
     supplierId,
-    lotNumber,
+    lotNumber:
+      typeof body.lotNumber === "string"
+        ? body.lotNumber.trim().slice(0, 100)
+        : null,
     expirationDate,
     unitCostCents,
   };
@@ -832,7 +822,6 @@ async function getProduct(
     .bind(productId)
     .first<ProductRow>();
 }
-
 async function registerInboundMovement(
   env: Env,
   product: ProductRow,
@@ -844,105 +833,110 @@ async function registerInboundMovement(
   const previousStock = product.stock;
   const newStock = previousStock + body.quantity;
 
-  const batch = await env.DB.batch([
-    env.DB.prepare(`
-      UPDATE products
-      SET stock = stock + ?
-      WHERE id = ? AND stock = ?
-    `).bind(body.quantity, product.id, previousStock),
+  const movementNote =
+    `${note ?? ""} [MOV-${crypto.randomUUID()}]`.trim();
 
-    env.DB.prepare(`
-      INSERT INTO inventory_lots (
-        product_id,
-        supplier_id,
-        lot_number,
-        expiration_date,
-        initial_quantity,
-        available_quantity,
-        unit_cost_cents,
-        status,
-        is_opening,
-        notes
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)
-    `).bind(
-      product.id,
-      body.supplierId,
-      body.lotNumber,
-      body.expirationDate,
-      body.quantity,
-      body.quantity,
-      body.unitCostCents,
-      note
-    ),
-
-    env.DB.prepare(`
-      INSERT INTO inventory_movements (
-        product_id,
-        movement_type,
-        quantity,
-        previous_stock,
-        new_stock,
-        note,
-        performed_by,
-        created_at
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
-      WHERE EXISTS (
-        SELECT 1
-        FROM products
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE products
+        SET stock = ?
         WHERE id = ? AND stock = ?
-      )
-    `).bind(
-      product.id,
-      movementType,
-      body.quantity,
-      previousStock,
-      newStock,
-      note,
-      session.email,
-      product.id,
-      newStock
-    ),
+      `).bind(newStock, product.id, previousStock),
 
-    env.DB.prepare(`
-      INSERT INTO inventory_movement_lots (
-        movement_id,
-        lot_id,
-        quantity
-      )
-      SELECT
-        (
-          SELECT id
-          FROM inventory_movements
-          WHERE product_id = ?
-            AND movement_type = ?
-            AND previous_stock = ?
-            AND new_stock = ?
-          ORDER BY id DESC
-          LIMIT 1
-        ),
-        (
-          SELECT id
-          FROM inventory_lots
-          WHERE product_id = ?
-          ORDER BY id DESC
-          LIMIT 1
-        ),
-        ?
-    `).bind(
-      product.id,
-      movementType,
-      previousStock,
-      newStock,
-      product.id,
-      body.quantity
-    ),
-  ]);
+      env.DB.prepare(`
+        INSERT INTO inventory_lots (
+          product_id,
+          supplier_id,
+          lot_number,
+          expiration_date,
+          initial_quantity,
+          available_quantity,
+          unit_cost_cents,
+          status,
+          is_opening,
+          notes
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'active', 0, ?)
+      `).bind(
+        product.id,
+        body.supplierId,
+        body.lotNumber,
+        body.expirationDate,
+        body.quantity,
+        body.quantity,
+        body.unitCostCents,
+        movementNote
+      ),
 
-  return batch.every((result) => {
-    return result.success && (result.meta?.changes ?? 0) > 0;
-  });
+      env.DB.prepare(`
+        INSERT INTO inventory_movements (
+          product_id,
+          movement_type,
+          quantity,
+          previous_stock,
+          new_stock,
+          note,
+          performed_by,
+          created_at
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
+        WHERE EXISTS (
+          SELECT 1 FROM products
+          WHERE id = ? AND stock = ?
+        )
+      `).bind(
+        product.id,
+        movementType,
+        body.quantity,
+        previousStock,
+        newStock,
+        movementNote,
+        session.email,
+        product.id,
+        newStock
+      ),
+
+      env.DB.prepare(`
+        INSERT INTO inventory_movement_lots (
+          movement_id,
+          lot_id,
+          quantity
+        )
+        SELECT
+          (
+            SELECT id
+            FROM inventory_movements
+            WHERE note = ?
+            ORDER BY id DESC
+            LIMIT 1
+          ),
+          (
+            SELECT id
+            FROM inventory_lots
+            WHERE product_id = ?
+              AND notes = ?
+            ORDER BY id DESC
+            LIMIT 1
+          ),
+          ?
+      `).bind(
+        movementNote,
+        product.id,
+        movementNote,
+        body.quantity
+      ),
+    ]);
+
+    return results.every(
+      (result) =>
+        result.success &&
+        (result.meta?.changes ?? 0) > 0
+    );
+  } catch (error) {
+    console.error("Error en movimiento de entrada:", error);
+    return false;
+  }
 }
 
 async function registerOutboundMovement(
@@ -950,169 +944,187 @@ async function registerOutboundMovement(
   product: ProductRow,
   body: InventoryMovementInput,
   session: AdminSession,
-  movementType: "exit" | "sale" | "damaged" | "expired" | "adjustment",
+  movementType:
+    | "exit"
+    | "sale"
+    | "damaged"
+    | "expired"
+    | "adjustment",
   note: string | null
 ): Promise<boolean> {
   if (body.quantity > product.stock) {
     return false;
   }
 
-  const lotsResult = await env.DB.prepare(`
-    SELECT
-      id,
-      product_id,
-      available_quantity,
-      expiration_date,
-      lot_number,
-      unit_cost_cents
-    FROM inventory_lots
-    WHERE product_id = ?
-      AND available_quantity > 0
-      AND status = 'active'
-    ORDER BY
-      CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
-      expiration_date ASC,
-      id ASC
-  `)
-    .bind(product.id)
-    .all<LotRow>();
+  try {
+    const lotsResult = await env.DB.prepare(`
+      SELECT
+        id,
+        product_id,
+        available_quantity,
+        expiration_date,
+        lot_number,
+        unit_cost_cents
+      FROM inventory_lots
+      WHERE product_id = ?
+        AND available_quantity > 0
+        AND status = 'active'
+      ORDER BY
+        CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
+        expiration_date ASC,
+        id ASC
+    `)
+      .bind(product.id)
+      .all<LotRow>();
 
-  const lots = lotsResult.results ?? [];
+    const lots = lotsResult.results ?? [];
 
-  let remaining = body.quantity;
+    let remaining = body.quantity;
 
-  const allocations: Array<{
-    lotId: number;
-    quantity: number;
-  }> = [];
+    const allocations: Array<{
+      lotId: number;
+      quantity: number;
+    }> = [];
 
-  for (const lot of lots) {
-    if (remaining <= 0) {
-      break;
+    for (const lot of lots) {
+      if (remaining <= 0) {
+        break;
+      }
+
+      const quantity = Math.min(
+        remaining,
+        lot.available_quantity
+      );
+
+      allocations.push({
+        lotId: lot.id,
+        quantity,
+      });
+
+      remaining -= quantity;
     }
 
-    const quantity = Math.min(
-      remaining,
-      lot.available_quantity
-    );
+    if (remaining > 0) {
+      return false;
+    }
 
-    allocations.push({
-      lotId: lot.id,
-      quantity,
-    });
+    const previousStock = product.stock;
+    const newStock = previousStock - body.quantity;
 
-    remaining -= quantity;
-  }
+    const movementNote =
+      `${note ?? ""} [MOV-${crypto.randomUUID()}]`.trim();
 
-  if (remaining > 0) {
-    return false;
-  }
+    const statements: D1PreparedStatement[] = [];
 
-  const previousStock = product.stock;
-  const newStock = previousStock - body.quantity;
-
-  const statements: D1PreparedStatement[] = [];
-
-  statements.push(
-    env.DB.prepare(`
-      UPDATE products
-      SET stock = stock - ?
-      WHERE id = ? AND stock >= ?
-    `).bind(body.quantity, product.id, body.quantity)
-  );
-
-  for (const allocation of allocations) {
     statements.push(
       env.DB.prepare(`
-        UPDATE inventory_lots
-        SET
-          available_quantity = available_quantity - ?,
-          status = CASE
-            WHEN available_quantity - ? <= 0 THEN 'depleted'
-            ELSE status
-          END
+        UPDATE products
+        SET stock = ?
         WHERE id = ?
-          AND product_id = ?
-          AND available_quantity >= ?
+          AND stock = ?
+          AND stock >= ?
       `).bind(
-        allocation.quantity,
-        allocation.quantity,
-        allocation.lotId,
+        newStock,
         product.id,
-        allocation.quantity
+        previousStock,
+        body.quantity
       )
     );
-  }
 
-  statements.push(
-    env.DB.prepare(`
-      INSERT INTO inventory_movements (
-        product_id,
-        movement_type,
-        quantity,
-        previous_stock,
-        new_stock,
-        note,
-        performed_by,
-        created_at
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
-      WHERE EXISTS (
-        SELECT 1
-        FROM products
-        WHERE id = ? AND stock = ?
-      )
-    `).bind(
-      product.id,
-      movementType,
-      body.quantity,
-      previousStock,
-      newStock,
-      note,
-      session.email,
-      product.id,
-      newStock
-    )
-  );
+    for (const allocation of allocations) {
+      statements.push(
+        env.DB.prepare(`
+          UPDATE inventory_lots
+          SET
+            available_quantity = available_quantity - ?,
+            status = CASE
+              WHEN available_quantity - ? <= 0
+                THEN 'depleted'
+              ELSE status
+            END
+          WHERE id = ?
+            AND product_id = ?
+            AND status = 'active'
+            AND available_quantity >= ?
+        `).bind(
+          allocation.quantity,
+          allocation.quantity,
+          allocation.lotId,
+          product.id,
+          allocation.quantity
+        )
+      );
+    }
 
-  for (const allocation of allocations) {
     statements.push(
       env.DB.prepare(`
-        INSERT INTO inventory_movement_lots (
-          movement_id,
-          lot_id,
-          quantity
+        INSERT INTO inventory_movements (
+          product_id,
+          movement_type,
+          quantity,
+          previous_stock,
+          new_stock,
+          note,
+          performed_by,
+          created_at
         )
-      SELECT
-        (
-          SELECT id
-          FROM inventory_movements
-          WHERE product_id = ?
-            AND movement_type = ?
-            AND previous_stock = ?
-            AND new_stock = ?
-          ORDER BY id DESC
-          LIMIT 1
-        ),
-        ?,
-        ?
+        SELECT ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
+        WHERE EXISTS (
+          SELECT 1 FROM products
+          WHERE id = ? AND stock = ?
+        )
       `).bind(
         product.id,
         movementType,
+        body.quantity,
         previousStock,
         newStock,
-        allocation.lotId,
-        allocation.quantity
+        movementNote,
+        session.email,
+        product.id,
+        newStock
       )
     );
+
+    for (const allocation of allocations) {
+      statements.push(
+        env.DB.prepare(`
+          INSERT INTO inventory_movement_lots (
+            movement_id,
+            lot_id,
+            quantity
+          )
+          SELECT
+            (
+              SELECT id
+              FROM inventory_movements
+              WHERE note = ?
+              ORDER BY id DESC
+              LIMIT 1
+            ),
+            ?,
+            ?
+        `).bind(
+          movementNote,
+          allocation.lotId,
+          allocation.quantity
+        )
+      );
+    }
+
+    const results = await env.DB.batch(statements);
+
+    return results.every(
+      (result) =>
+        result.success &&
+        (result.meta?.changes ?? 0) > 0
+    );
+  } catch (error) {
+    console.error("Error en movimiento de salida:", error);
+    return false;
   }
-
-  const results = await env.DB.batch(statements);
-
-  return results.every((result) => {
-    return result.success && (result.meta?.changes ?? 0) > 0;
-  });
 }
+
 async function adminLogin(
   request: Request,
   env: Env
@@ -1124,7 +1136,10 @@ async function adminLogin(
     typeof body.email !== "string" ||
     typeof body.password !== "string"
   ) {
-    return jsonError("Introduce el correo y la contraseña.", 400);
+    return jsonError(
+      "Introduce el correo y la contraseña.",
+      400
+    );
   }
 
   if (
@@ -1144,7 +1159,10 @@ async function adminLogin(
       env.ADMIN_EMAIL.trim().toLowerCase() ||
     body.password !== env.ADMIN_PASSWORD
   ) {
-    return jsonError("Correo o contraseña incorrectos.", 401);
+    return jsonError(
+      "Correo o contraseña incorrectos.",
+      401
+    );
   }
 
   const token = await createSession(
@@ -1240,7 +1258,7 @@ async function readOrderRequest(
   const shippingCents =
     body.shippingCents === undefined
       ? 0
-      : validInteger(body.shippingCents, 0, 100_000_000)
+      : validInteger(body.shippingCents, 0, 100000000)
         ? body.shippingCents
         : -1;
 
@@ -1263,7 +1281,7 @@ async function readOrderRequest(
       typeof item !== "object" ||
       item === null ||
       !validInteger(item.productId, 1) ||
-      !validInteger(item.quantity, 1, 10_000)
+      !validInteger(item.quantity, 1, 10000)
     ) {
       return null;
     }
@@ -1275,7 +1293,7 @@ async function readOrderRequest(
     if (existing) {
       existing.quantity += item.quantity;
 
-      if (existing.quantity > 10_000) {
+      if (existing.quantity > 10000) {
         return null;
       }
     } else {
@@ -1299,661 +1317,269 @@ async function readOrderRequest(
     items,
   };
 }
-
 async function createOrder(
   request: Request,
   env: Env
 ): Promise<Response> {
-  const body = await readOrderRequest(request);
+  const orderRequest = await readOrderRequest(request);
 
-  if (!body) {
+  if (!orderRequest) {
     return jsonError(
-      "Los datos del pedido están incompletos o no son válidos.",
+      "Los datos del pedido no son válidos. Revisa la información e inténtalo nuevamente.",
       400
     );
   }
 
-  const productIds = body.items.map((item) => item.productId);
-  const placeholders = productIds.map(() => "?").join(",");
+  try {
+    const productRows: ProductRow[] = [];
 
-  const productsResult = await env.DB.prepare(`
-    SELECT
-      id,
-      name,
-      price_cents,
-      stock,
-      active
-    FROM products
-    WHERE id IN (${placeholders})
-  `)
-    .bind(...productIds)
-    .all<OrderProductRow>();
+    for (const item of orderRequest.items) {
+      const product = await getProduct(env, item.productId);
 
-  const products = productsResult.results ?? [];
+      if (!product || !product.active) {
+        return jsonError(
+          "Uno de los productos ya no está disponible.",
+          400
+        );
+      }
 
-  if (products.length !== body.items.length) {
-    return jsonError(
-      "Uno o varios productos del pedido ya no existen.",
-      400
-    );
-  }
+      if (product.stock < item.quantity) {
+        return jsonError(
+          `No hay existencias suficientes de ${product.name}.`,
+          409
+        );
+      }
 
-  let subtotalCents = 0;
+      productRows.push(product);
+    }
 
-  const orderItems: Array<{
-    product: OrderProductRow;
-    quantity: number;
-    subtotalCents: number;
-  }> = [];
+    let subtotalCents = 0;
 
-  for (const item of body.items) {
-    const product = products.find(
-      (entry) => entry.id === item.productId
-    );
+    const orderNumber =
+      `PED-${Date.now()}-${crypto.randomUUID()
+        .replace(/-/g, "")
+        .slice(0, 8)
+        .toUpperCase()}`;
 
-    if (!product || product.active !== 1) {
-      return jsonError(
-        "Uno de los productos ya no está disponible.",
-        409
+    const statements: D1PreparedStatement[] = [];
+
+    const allocationsByProduct = new Map<
+      number,
+      Array<{
+        lotId: number;
+        oldQuantity: number;
+        quantity: number;
+      }>
+    >();
+
+    for (const item of orderRequest.items) {
+      const product = productRows.find(
+        (entry) => entry.id === item.productId
+      );
+
+      if (!product) {
+        return jsonError(
+          "No se pudo comprobar uno de los productos.",
+          400
+        );
+      }
+
+      subtotalCents +=
+        product.price_cents * item.quantity;
+
+      const lotsResult = await env.DB.prepare(`
+        SELECT
+          id,
+          product_id,
+          available_quantity,
+          expiration_date,
+          lot_number,
+          unit_cost_cents
+        FROM inventory_lots
+        WHERE product_id = ?
+          AND available_quantity > 0
+          AND status = 'active'
+        ORDER BY
+          CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
+          expiration_date ASC,
+          id ASC
+      `)
+        .bind(product.id)
+        .all<LotRow>();
+
+      const lots = lotsResult.results ?? [];
+
+      let remaining = item.quantity;
+
+      const allocations: Array<{
+        lotId: number;
+        oldQuantity: number;
+        quantity: number;
+      }> = [];
+
+      for (const lot of lots) {
+        if (remaining <= 0) {
+          break;
+        }
+
+        const quantity = Math.min(
+          remaining,
+          lot.available_quantity
+        );
+
+        allocations.push({
+          lotId: lot.id,
+          oldQuantity: lot.available_quantity,
+          quantity,
+        });
+
+        remaining -= quantity;
+      }
+
+      if (remaining > 0) {
+        return jsonError(
+          `No se pudieron comprobar los lotes disponibles de ${product.name}. Contacta con la tienda antes de volver a reservar.`,
+          409
+        );
+      }
+
+      allocationsByProduct.set(
+        product.id,
+        allocations
       );
     }
 
-    if (product.stock < item.quantity) {
-      return jsonError(
-        `No hay suficiente existencia de ${product.name}.`,
-        409
-      );
-    }
+    const shippingCents = orderRequest.shippingCents;
+    const totalCents = subtotalCents + shippingCents;
 
-    const itemSubtotal = product.price_cents * item.quantity;
-
-    if (!Number.isSafeInteger(itemSubtotal)) {
-      return jsonError("El importe del pedido no es válido.", 400);
-    }
-
-    subtotalCents += itemSubtotal;
-
-    orderItems.push({
-      product,
-      quantity: item.quantity,
-      subtotalCents: itemSubtotal,
-    });
-  }
-
-  const totalCents = subtotalCents + body.shippingCents;
-
-  if (!Number.isSafeInteger(totalCents)) {
-    return jsonError("El total del pedido no es válido.", 400);
-  }
-
-  const orderNumber = `PED-${Date.now()}-${crypto
-    .randomUUID()
-    .slice(0, 6)
-    .toUpperCase()}`;
-
-  const statements: D1PreparedStatement[] = [];
-
-  statements.push(
-    env.DB.prepare(`
-      INSERT INTO orders (
-        order_number,
-        customer_name,
-        phone,
-        address,
-        locality,
-        "references",
-        delivery_notes,
-        preferred_contact,
-        delivery_date,
-        subtotal_cents,
-        shipping_cents,
-        total_cents,
-        payment_method,
-        status,
-        created_at
-      )
-      VALUES (
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        'cash_on_delivery',
-        'new',
-        CURRENT_TIMESTAMP
-      )
-    `).bind(
-      orderNumber,
-      body.customerName,
-      body.phone,
-      body.address,
-      body.locality,
-      body.references,
-      body.deliveryNotes,
-      body.preferredContact,
-      body.deliveryDate,
-      subtotalCents,
-      body.shippingCents,
-      totalCents
-    )
-  );
-
-  for (const item of orderItems) {
     statements.push(
       env.DB.prepare(`
-        INSERT INTO order_items (
-          order_id,
-          product_id,
-          product_name,
-          quantity,
-          unit_price_cents,
-          subtotal_cents
+        INSERT INTO orders (
+          order_number,
+          customer_name,
+          customer_phone,
+          delivery_address,
+          locality,
+          "references",
+          delivery_notes,
+          preferred_contact,
+          delivery_date,
+          subtotal_cents,
+          shipping_cents,
+          total_cents,
+          payment_method,
+          status,
+          created_at
         )
-        SELECT
-          (
-            SELECT id
-            FROM orders
-            WHERE order_number = ?
-            LIMIT 1
-          ),
-          ?, ?, ?, ?, ?
-        WHERE EXISTS (
-          SELECT 1
-          FROM orders
-          WHERE order_number = ?
+        VALUES (
+          ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          ?, ?, ?, 'cash_on_delivery',
+          'new',
+          CURRENT_TIMESTAMP
         )
       `).bind(
         orderNumber,
-        item.product.id,
-        item.product.name,
-        item.quantity,
-        item.product.price_cents,
-        item.subtotalCents,
-        orderNumber
+        orderRequest.customerName,
+        orderRequest.phone,
+        orderRequest.address,
+        orderRequest.locality,
+        orderRequest.references,
+        orderRequest.deliveryNotes,
+        orderRequest.preferredContact,
+        orderRequest.deliveryDate,
+        subtotalCents,
+        shippingCents,
+        totalCents
       )
     );
-  }
 
-  try {
-    const results = await env.DB.batch(statements);
-
-    const failed = results.some(
-      (result) =>
-        !result.success ||
-        (result.meta?.changes ?? 0) < 1
-    );
-
-    if (failed) {
-      return jsonError(
-        "No se pudo guardar el pedido. Inténtalo nuevamente.",
-        500
+    for (const item of orderRequest.items) {
+      const product = productRows.find(
+        (entry) => entry.id === item.productId
       );
-    }
-  } catch {
-    return jsonError(
-      "Ocurrió un error al guardar el pedido.",
-      500
-    );
-  }
 
-  return json(
-    {
-      success: true,
-      message: "Pedido reservado correctamente.",
-      orderNumber,
-      paymentMethod: "cash_on_delivery",
-      subtotalCents,
-      shippingCents: body.shippingCents,
-      totalCents,
-      status: "new",
-    },
-    201
-  );
-}
-async function listAdminOrders(env: Env): Promise<unknown[]> {
-  const ordersResult = await env.DB.prepare(`
-    SELECT
-      id,
-      order_number,
-      customer_name,
-      phone,
-      address,
-      locality,
-      "references",
-      delivery_notes,
-      preferred_contact,
-      delivery_date,
-      subtotal_cents,
-      shipping_cents,
-      total_cents,
-      payment_method,
-      status,
-      created_at
-    FROM orders
-    ORDER BY id DESC
-    LIMIT 500
-  `).all<OrderRow>();
+      if (!product) {
+        throw new Error("No se encontró un producto del pedido.");
+      }
 
-  const orders = ordersResult.results ?? [];
+      const itemSubtotal =
+        product.price_cents * item.quantity;
 
-  if (orders.length === 0) {
-    return [];
-  }
-
-  const orderIds = orders.map((order) => order.id);
-  const placeholders = orderIds.map(() => "?").join(",");
-
-  const itemsResult = await env.DB.prepare(`
-    SELECT
-      id,
-      order_id,
-      product_id,
-      product_name,
-      quantity,
-      unit_price_cents,
-      subtotal_cents
-    FROM order_items
-    WHERE order_id IN (${placeholders})
-    ORDER BY id ASC
-  `)
-    .bind(...orderIds)
-    .all<OrderItemRow>();
-
-  const items = itemsResult.results ?? [];
-
-  return orders.map((order) => ({
-    ...order,
-    items: items.filter(
-      (item) => item.order_id === order.id
-    ),
-  }));
-}
-
-async function updateAdminOrderStatus(
-  request: Request,
-  env: Env,
-  orderId: number
-): Promise<Response> {
-  if (!validInteger(orderId, 1)) {
-    return jsonError("El número de pedido no es válido.", 400);
-  }
-
-  const body = await readJson(request);
-
-  if (
-    !body ||
-    typeof body.status !== "string" ||
-    !ORDER_STATUSES.includes(body.status as OrderStatus)
-  ) {
-    return jsonError("El estado del pedido no es válido.", 400);
-  }
-
-  const existing = await env.DB.prepare(`
-    SELECT id, status
-    FROM orders
-    WHERE id = ?
-    LIMIT 1
-  `)
-    .bind(orderId)
-    .first<{ id: number; status: string }>();
-
-  if (!existing) {
-    return jsonError("No se encontró el pedido.", 404);
-  }
-
-  const result = await env.DB.prepare(`
-    UPDATE orders
-    SET status = ?
-    WHERE id = ?
-  `)
-    .bind(body.status, orderId)
-    .run();
-
-  if (!result.success || (result.meta?.changes ?? 0) < 1) {
-    return jsonError(
-      "No se pudo actualizar el estado del pedido.",
-      500
-    );
-  }
-
-  const updated = await env.DB.prepare(`
-    SELECT
-      id,
-      order_number,
-      customer_name,
-      phone,
-      address,
-      locality,
-      "references",
-      delivery_notes,
-      preferred_contact,
-      delivery_date,
-      subtotal_cents,
-      shipping_cents,
-      total_cents,
-      payment_method,
-      status,
-      created_at
-    FROM orders
-    WHERE id = ?
-    LIMIT 1
-  `)
-    .bind(orderId)
-    .first<OrderRow>();
-
-  return json({
-    success: true,
-    message: "Estado del pedido actualizado.",
-    previousStatus: existing.status,
-    order: updated,
-  });
-}
-
-async function listCategories(
-  env: Env,
-  includeInactive = false
-): Promise<unknown[]> {
-  const result = await env.DB.prepare(`
-    SELECT
-      id,
-      name,
-      slug,
-      description,
-      image_url,
-      active,
-      sort_order
-    FROM categories
-    ${includeInactive ? "" : "WHERE active = 1"}
-    ORDER BY sort_order ASC, name COLLATE NOCASE ASC
-  `).all();
-
-  return result.results ?? [];
-}
-
-async function createCategory(
-  request: Request,
-  env: Env
-): Promise<Response> {
-  const input = await readCategoryInput(request);
-
-  if (!input) {
-    return jsonError("Los datos de la categoría no son válidos.", 400);
-  }
-
-  if (await categorySlugExists(env, input.slug)) {
-    return jsonError(
-      "Ya existe una categoría con ese nombre o dirección.",
-      409
-    );
-  }
-
-  try {
-    const result = await env.DB.prepare(`
-      INSERT INTO categories (
-        name,
-        slug,
-        description,
-        image_url,
-        active,
-        sort_order
-      )
-      VALUES (?, ?, ?, ?, ?, ?)
-    `)
-      .bind(
-        input.name,
-        input.slug,
-        input.description,
-        input.imageUrl,
-        input.active ? 1 : 0,
-        input.sortOrder
-      )
-      .run();
-
-    if (!result.success) {
-      return jsonError("No se pudo crear la categoría.", 500);
-    }
-
-    return json(
-      {
-        success: true,
-        message: "Categoría creada correctamente.",
-        id: result.meta.last_row_id,
-      },
-      201
-    );
-  } catch {
-    return jsonError(
-      "No se pudo crear la categoría. Comprueba que no esté duplicada.",
-      409
-    );
-  }
-}
-
-async function updateCategory(
-  request: Request,
-  env: Env,
-  categoryId: number
-): Promise<Response> {
-  if (!validInteger(categoryId, 1)) {
-    return jsonError("El identificador de categoría no es válido.", 400);
-  }
-
-  const input = await readCategoryInput(request);
-
-  if (!input) {
-    return jsonError("Los datos de la categoría no son válidos.", 400);
-  }
-
-  const existing = await env.DB.prepare(`
-    SELECT id
-    FROM categories
-    WHERE id = ?
-    LIMIT 1
-  `)
-    .bind(categoryId)
-    .first<{ id: number }>();
-
-  if (!existing) {
-    return jsonError("No se encontró la categoría.", 404);
-  }
-
-  if (await categorySlugExists(env, input.slug, categoryId)) {
-    return jsonError(
-      "Ya existe otra categoría con ese nombre o dirección.",
-      409
-    );
-  }
-
-  try {
-    const result = await env.DB.prepare(`
-      UPDATE categories
-      SET
-        name = ?,
-        slug = ?,
-        description = ?,
-        image_url = ?,
-        active = ?,
-        sort_order = ?
-      WHERE id = ?
-    `)
-      .bind(
-        input.name,
-        input.slug,
-        input.description,
-        input.imageUrl,
-        input.active ? 1 : 0,
-        input.sortOrder,
-        categoryId
-      )
-      .run();
-
-    if (!result.success) {
-      return jsonError("No se pudo actualizar la categoría.", 500);
-    }
-
-    return json({
-      success: true,
-      message: "Categoría actualizada correctamente.",
-    });
-  } catch {
-    return jsonError("No se pudo actualizar la categoría.", 500);
-  }
-}
-
-async function deleteCategory(
-  env: Env,
-  categoryId: number
-): Promise<Response> {
-  if (!validInteger(categoryId, 1)) {
-    return jsonError("El identificador de categoría no es válido.", 400);
-  }
-
-  const existing = await env.DB.prepare(`
-    SELECT id
-    FROM categories
-    WHERE id = ?
-    LIMIT 1
-  `)
-    .bind(categoryId)
-    .first<{ id: number }>();
-
-  if (!existing) {
-    return jsonError("No se encontró la categoría.", 404);
-  }
-
-  const products = await env.DB.prepare(`
-    SELECT id
-    FROM products
-    WHERE category_id = ?
-    LIMIT 1
-  `)
-    .bind(categoryId)
-    .first<{ id: number }>();
-
-  if (products) {
-    return jsonError(
-      "Esta categoría tiene productos asociados. Desactívala en lugar de eliminarla.",
-      409
-    );
-  }
-
-  const result = await env.DB.prepare(`
-    DELETE FROM categories
-    WHERE id = ?
-  `)
-    .bind(categoryId)
-    .run();
-
-  if (!result.success) {
-    return jsonError("No se pudo eliminar la categoría.", 500);
-  }
-
-  return json({
-    success: true,
-    message: "Categoría eliminada correctamente.",
-  });
-}
-function formatProduct(product: ProductListRow): Record<string, unknown> {
-  return {
-    id: product.id,
-    name: product.name,
-    description: product.description,
-    price: product.price_cents / 100,
-    cost:
-      product.cost_cents === null
-        ? null
-        : product.cost_cents / 100,
-    category: product.category,
-    categoryId: product.category_id,
-    stock: product.stock,
-    minimumStock: product.minimum_stock,
-    imageUrl: product.image_url,
-    featured: Boolean(product.featured),
-    active: Boolean(product.active),
-  };
-}
-
-async function createProduct(
-  request: Request,
-  env: Env,
-  session: AdminSession
-): Promise<Response> {
-  const input = await readProductInput(request, true);
-
-  if (!input) {
-    return jsonError("Los datos del producto no son válidos.", 400);
-  }
-
-  if (
-    input.categoryId !== null &&
-    !(await categoryExists(env, input.categoryId))
-  ) {
-    return jsonError("La categoría seleccionada no existe.", 400);
-  }
-
-  let productId: number | null = null;
-
-  try {
-    const inserted = await env.DB.prepare(`
-      INSERT INTO products (
-        name,
-        description,
-        price_cents,
-        cost_cents,
-        category_id,
-        stock,
-        minimum_stock,
-        image_url,
-        featured,
-        active
-      )
-      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
-    `)
-      .bind(
-        input.name,
-        input.description,
-        input.priceCents,
-        input.costCents,
-        input.categoryId,
-        input.minimumStock,
-        input.imageUrl,
-        input.featured ? 1 : 0,
-        input.active ? 1 : 0
-      )
-      .run();
-
-    if (!inserted.success || !inserted.meta.last_row_id) {
-      return jsonError("No se pudo crear el producto.", 500);
-    }
-
-    productId = Number(inserted.meta.last_row_id);
-
-    if (input.stock > 0) {
-      const statements = [
+      statements.push(
         env.DB.prepare(`
-          INSERT INTO inventory_lots (
+          INSERT INTO order_items (
+            order_id,
             product_id,
-            supplier_id,
-            lot_number,
-            expiration_date,
-            initial_quantity,
-            available_quantity,
-            unit_cost_cents,
-            status,
-            is_opening,
-            notes
+            product_name,
+            quantity,
+            unit_price_cents
           )
-          VALUES (?, NULL, NULL, NULL, ?, ?, ?, 'active', 1, ?)
+          SELECT
+            id,
+            ?,
+            ?,
+            ?,
+            ?
+          FROM orders
+          WHERE order_number = ?
         `).bind(
-          productId,
-          input.stock,
-          input.stock,
-          input.costCents,
-          "Existencia inicial del producto"
-        ),
+          product.id,
+          product.name,
+          item.quantity,
+          product.price_cents,
+          orderNumber
+        )
+      );
 
+      const newStock = product.stock - item.quantity;
+      const movementNote = `Pedido ${orderNumber}`;
+
+      statements.push(
         env.DB.prepare(`
           UPDATE products
           SET stock = ?
-          WHERE id = ? AND stock = 0
-        `).bind(input.stock, productId),
+          WHERE id = ?
+            AND stock = ?
+            AND stock >= ?
+        `).bind(
+          newStock,
+          product.id,
+          product.stock,
+          item.quantity
+        )
+      );
 
+      const allocations =
+        allocationsByProduct.get(product.id) ?? [];
+
+      for (const allocation of allocations) {
+        const newLotQuantity =
+          allocation.oldQuantity - allocation.quantity;
+
+        statements.push(
+          env.DB.prepare(`
+            UPDATE inventory_lots
+            SET
+              available_quantity = ?,
+              status = CASE
+                WHEN ? <= 0 THEN 'depleted'
+                ELSE 'active'
+              END
+            WHERE id = ?
+              AND product_id = ?
+              AND available_quantity = ?
+              AND status = 'active'
+          `).bind(
+            newLotQuantity,
+            newLotQuantity,
+            allocation.lotId,
+            product.id,
+            allocation.oldQuantity
+          )
+        );
+      }
+
+      statements.push(
         env.DB.prepare(`
           INSERT INTO inventory_movements (
             product_id,
@@ -1965,490 +1591,518 @@ async function createProduct(
             performed_by,
             created_at
           )
-          VALUES (?, 'entry', ?, 0, ?, ?, ?, CURRENT_TIMESTAMP)
-        `).bind(
-          productId,
-          input.stock,
-          input.stock,
-          "Existencia inicial del producto",
-          session.email
-        ),
-
-        env.DB.prepare(`
-          INSERT INTO inventory_movement_lots (
-            movement_id,
-            lot_id,
-            quantity
-          )
           SELECT
-            (
-              SELECT id
-              FROM inventory_movements
-              WHERE product_id = ?
-              ORDER BY id DESC
-              LIMIT 1
-            ),
-            (
-              SELECT id
-              FROM inventory_lots
-              WHERE product_id = ?
-              ORDER BY id DESC
-              LIMIT 1
-            ),
-            ?
-        `).bind(productId, productId, input.stock),
-      ];
-
-      const results = await env.DB.batch(statements);
-
-      const failed = results.some(
-        (result) =>
-          !result.success ||
-          (result.meta?.changes ?? 0) < 1
+            ?,
+            'sale',
+            ?,
+            ?,
+            ?,
+            ?,
+            'online-order',
+            CURRENT_TIMESTAMP
+          WHERE EXISTS (
+            SELECT 1
+            FROM products
+            WHERE id = ?
+              AND stock = ?
+          )
+        `).bind(
+          product.id,
+          item.quantity,
+          product.stock,
+          newStock,
+          movementNote,
+          product.id,
+          newStock
+        )
       );
 
-      if (failed) {
-        await env.DB.prepare(
-          "DELETE FROM products WHERE id = ?"
-        )
-          .bind(productId)
-          .run();
+      for (const allocation of allocations) {
+        const newLotQuantity =
+          allocation.oldQuantity - allocation.quantity;
 
-        return jsonError(
-          "No se pudo registrar la existencia inicial.",
-          500
+        statements.push(
+          env.DB.prepare(`
+            INSERT INTO inventory_movement_lots (
+              movement_id,
+              lot_id,
+              quantity
+            )
+            VALUES (
+              (
+                SELECT id
+                FROM inventory_movements
+                WHERE product_id = ?
+                  AND movement_type = 'sale'
+                  AND note = ?
+                ORDER BY id DESC
+                LIMIT 1
+              ),
+              (
+                SELECT id
+                FROM inventory_lots
+                WHERE id = ?
+                  AND available_quantity = ?
+              ),
+              ?
+            )
+          `).bind(
+            product.id,
+            movementNote,
+            allocation.lotId,
+            newLotQuantity,
+            allocation.quantity
+          )
         );
       }
     }
 
-    return json(
-      {
-        success: true,
-        message: "Producto creado correctamente.",
-        id: productId,
-      },
-      201
+    const results = await env.DB.batch(statements);
+
+    const failed = results.some(
+      (result) => !result.success
     );
-  } catch {
-    if (productId !== null) {
-      await env.DB.prepare(
-        "DELETE FROM products WHERE id = ?"
-      )
-        .bind(productId)
-        .run()
-        .catch(() => undefined);
+
+    if (failed) {
+      console.error(
+        "No se pudo completar la operación del pedido."
+      );
+
+      return jsonError(
+        "No se pudo guardar el pedido. No vuelvas a enviarlo todavía; comprueba primero si ya aparece en el panel de administración.",
+        500
+      );
     }
 
-    return jsonError("Ocurrió un error al crear el producto.", 500);
-  }
-}
-
-async function updateProduct(
-  request: Request,
-  env: Env,
-  productId: number
-): Promise<Response> {
-  if (!validInteger(productId, 1)) {
-    return jsonError("El identificador del producto no es válido.", 400);
-  }
-
-  const input = await readProductInput(request, false);
-
-  if (!input) {
-    return jsonError("Los datos del producto no son válidos.", 400);
-  }
-
-  const existing = await getProduct(env, productId);
-
-  if (!existing) {
-    return jsonError("No se encontró el producto.", 404);
-  }
-
-  if (
-    input.categoryId !== null &&
-    !(await categoryExists(env, input.categoryId))
-  ) {
-    return jsonError("La categoría seleccionada no existe.", 400);
-  }
-
-  try {
-    const result = await env.DB.prepare(`
-      UPDATE products
-      SET
-        name = ?,
-        description = ?,
-        price_cents = ?,
-        cost_cents = ?,
-        category_id = ?,
-        minimum_stock = ?,
-        image_url = ?,
-        featured = ?,
-        active = ?
-      WHERE id = ?
+    const orderResult = await env.DB.prepare(`
+      SELECT id
+      FROM orders
+      WHERE order_number = ?
+      LIMIT 1
     `)
-      .bind(
-        input.name,
-        input.description,
-        input.priceCents,
-        input.costCents,
-        input.categoryId,
-        input.minimumStock,
-        input.imageUrl,
-        input.featured ? 1 : 0,
-        input.active ? 1 : 0,
-        productId
-      )
-      .run();
+      .bind(orderNumber)
+      .first<{ id: number }>();
 
-    if (!result.success) {
-      return jsonError("No se pudo actualizar el producto.", 500);
+    if (!orderResult) {
+      return jsonError(
+        "No se pudo confirmar el registro del pedido. Comprueba el panel antes de volver a enviarlo.",
+        500
+      );
     }
 
     return json({
       success: true,
-      message: "Producto actualizado correctamente.",
+      message: "Pedido registrado correctamente.",
+      orderNumber,
+      orderId: orderResult.id,
+      paymentMethod: "Efectivo al recibir",
+      subtotalCents,
+      shippingCents,
+      totalCents,
+      status: "new",
     });
-  } catch {
-    return jsonError("Ocurrió un error al actualizar el producto.", 500);
-  }
-}
+  } catch (error) {
+    console.error("Error al crear pedido:", error);
 
-async function deactivateProduct(
-  env: Env,
-  productId: number
-): Promise<Response> {
-  if (!validInteger(productId, 1)) {
-    return jsonError("El identificador del producto no es válido.", 400);
-  }
-
-  const result = await env.DB.prepare(`
-    UPDATE products
-    SET active = 0
-    WHERE id = ?
-  `)
-    .bind(productId)
-    .run();
-
-  if (!result.success || (result.meta?.changes ?? 0) < 1) {
-    return jsonError("No se encontró el producto.", 404);
-  }
-
-  return json({
-    success: true,
-    message: "Producto desactivado correctamente.",
-  });
-}
-
-async function createInventoryMovement(
-  request: Request,
-  env: Env,
-  session: AdminSession
-): Promise<Response> {
-  const body = await readInventoryMovement(request);
-
-  if (!body) {
-    return jsonError("Los datos del movimiento no son válidos.", 400);
-  }
-
-  const product = await getProduct(env, body.productId);
-
-  if (!product || product.active !== 1) {
-    return jsonError("No se encontró un producto activo.", 404);
-  }
-
-  let success = false;
-
-  if (
-    body.movementType === "entry" ||
-    body.movementType === "return" ||
-    (
-      body.movementType === "adjustment" &&
-      body.adjustmentDirection === "increase"
-    )
-  ) {
-    const type =
-      body.movementType === "adjustment"
-        ? "entry"
-        : body.movementType;
-
-    const note =
-      body.movementType === "adjustment"
-        ? `Ajuste positivo: ${body.note ?? ""}`.trim()
-        : body.note;
-
-    success = await registerInboundMovement(
-      env,
-      product,
-      body,
-      session,
-      type,
-      note
-    );
-  } else {
-    const type =
-      body.movementType === "adjustment"
-        ? "adjustment"
-        : body.movementType;
-
-    const note =
-      body.movementType === "adjustment"
-        ? `Ajuste negativo: ${body.note ?? ""}`.trim()
-        : body.note;
-
-    success = await registerOutboundMovement(
-      env,
-      product,
-      body,
-      session,
-      type,
-      note
-    );
-  }
-
-  if (!success) {
     return jsonError(
-      "No se pudo registrar el movimiento. Comprueba las existencias disponibles.",
-      409
+      "Ocurrió un error al guardar el pedido. Comprueba primero si ya aparece registrado antes de intentarlo nuevamente.",
+      500
     );
   }
-
-  return json({
-    success: true,
-    message: "Movimiento de inventario registrado correctamente.",
-  });
 }
 
-async function requireAdmin(
+async function listAdminOrders(
+  env: Env
+): Promise<Response> {
+  try {
+    const ordersResult = await env.DB.prepare(`
+      SELECT
+        id,
+        order_number,
+        customer_name,
+        customer_phone AS phone,
+        delivery_address AS address,
+        locality,
+        "references",
+        delivery_notes,
+        preferred_contact,
+        delivery_date,
+        subtotal_cents,
+        shipping_cents,
+        total_cents,
+        payment_method,
+        status,
+        created_at
+      FROM orders
+      ORDER BY id DESC
+      LIMIT 500
+    `).all();
+
+    const orders = ordersResult.results ?? [];
+
+    const result = [];
+
+    for (const order of orders) {
+      const itemsResult = await env.DB.prepare(`
+        SELECT
+          id,
+          product_id,
+          product_name,
+          quantity,
+          unit_price_cents,
+          quantity * unit_price_cents AS subtotal_cents
+        FROM order_items
+        WHERE order_id = ?
+        ORDER BY id ASC
+      `)
+        .bind(order.id)
+        .all();
+
+      result.push({
+        ...order,
+        items: itemsResult.results ?? [],
+      });
+    }
+
+    return json({
+      success: true,
+      orders: result,
+      total: result.length,
+    });
+  } catch (error) {
+    console.error("Error al consultar pedidos:", error);
+
+    return jsonError(
+      "No se pudieron cargar los pedidos.",
+      500
+    );
+  }
+}
+
+async function updateAdminOrderStatus(
   request: Request,
   env: Env
-): Promise<AdminSession | null> {
-  return getAdminSession(request, env);
+): Promise<Response> {
+  const body = await readJson(request);
+
+  if (
+    !body ||
+    !validInteger(body.orderId, 1) ||
+    typeof body.status !== "string"
+  ) {
+    return jsonError(
+      "Los datos del cambio de estado no son válidos.",
+      400
+    );
+  }
+
+  const allowedStatuses = [
+    "new",
+    "pending",
+    "preparing",
+    "ready",
+    "assigned",
+    "in_transit",
+    "delivered",
+    "not_delivered",
+    "cancelled",
+  ];
+
+  if (!allowedStatuses.includes(body.status)) {
+    return jsonError(
+      "El estado seleccionado no es válido.",
+      400
+    );
+  }
+
+  try {
+    const result = await env.DB.prepare(`
+      UPDATE orders
+      SET status = ?
+      WHERE id = ?
+    `)
+      .bind(body.status, body.orderId)
+      .run();
+
+    if (!result.success) {
+      return jsonError(
+        "No se pudo actualizar el pedido.",
+        500
+      );
+    }
+
+    if ((result.meta?.changes ?? 0) === 0) {
+      return jsonError(
+        "No se encontró el pedido indicado.",
+        404
+      );
+    }
+
+    return json({
+      success: true,
+      message: "Estado del pedido actualizado.",
+    });
+  } catch (error) {
+    console.error("Error actualizando estado:", error);
+
+    return jsonError(
+      "Ocurrió un error al actualizar el pedido.",
+      500
+    );
+  }
+}
+
+async function handleRequest(
+  request: Request,
+  env: Env
+): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method.toUpperCase();
+
+  if (path === "/api/health" && method === "GET") {
+    return json({
+      success: true,
+      message: "Servidor funcionando correctamente.",
+    });
+  }
+
+  if (path === "/api/admin/login" && method === "POST") {
+    return adminLogin(request, env);
+  }
+
+  if (path === "/api/admin/logout" && method === "POST") {
+    return adminLogout();
+  }
+
+  if (path === "/api/admin/session" && method === "GET") {
+    const session = await getAdminSession(request, env);
+
+    return json({
+      success: true,
+      authenticated: Boolean(session),
+    });
+  }
+
+  if (path === "/api/products" && method === "GET") {
+    try {
+      const products = await listProducts(env);
+
+      return json({
+        success: true,
+        total: products.length,
+        products: products.map((product) =>
+          formatProduct(product)
+        ),
+      });
+    } catch (error) {
+      console.error("Error cargando productos:", error);
+
+      return jsonError(
+        "No se pudieron cargar los productos.",
+        500
+      );
+    }
+  }
+
+  if (path === "/api/categories" && method === "GET") {
+    try {
+      const result = await env.DB.prepare(`
+        SELECT
+          id,
+          name,
+          slug,
+          description,
+          image_url,
+          active,
+          sort_order
+        FROM categories
+        WHERE active = 1
+        ORDER BY sort_order ASC, name COLLATE NOCASE ASC
+      `).all();
+
+      return json({
+        success: true,
+        categories: result.results ?? [],
+      });
+    } catch (error) {
+      console.error("Error cargando categorías:", error);
+
+      return jsonError(
+        "No se pudieron cargar las categorías.",
+        500
+      );
+    }
+  }
+
+  if (path === "/api/orders" && method === "POST") {
+    return createOrder(request, env);
+  }
+
+  const adminSession = await getAdminSession(
+    request,
+    env
+  );
+
+  if (path.startsWith("/api/admin/") && !adminSession) {
+    return jsonError(
+      "Debes iniciar sesión como administrador.",
+      401
+    );
+  }
+
+  if (
+    path === "/api/admin/orders" &&
+    method === "GET"
+  ) {
+    return listAdminOrders(env);
+  }
+
+  if (
+    path === "/api/admin/orders/status" &&
+    method === "PATCH"
+  ) {
+    return updateAdminOrderStatus(request, env);
+  }
+
+  if (
+    path === "/api/admin/inventory/movements" &&
+    method === "GET"
+  ) {
+    try {
+      const movements = await listInventoryMovements(
+        env,
+        url
+      );
+
+      return json({
+        success: true,
+        movements,
+      });
+    } catch (error) {
+      console.error("Error consultando movimientos:", error);
+
+      return jsonError(
+        "No se pudieron consultar los movimientos.",
+        500
+      );
+    }
+  }
+
+  if (
+    path === "/api/admin/inventory/movements" &&
+    method === "POST"
+  ) {
+    const body = await readInventoryMovement(request);
+
+    if (!body) {
+      return jsonError(
+        "Los datos del movimiento no son válidos.",
+        400
+      );
+    }
+
+    const product = await getProduct(
+      env,
+      body.productId
+    );
+
+    if (!product) {
+      return jsonError(
+        "No se encontró el producto.",
+        404
+      );
+    }
+
+    let movementType:
+      | "entry"
+      | "return"
+      | "exit"
+      | "sale"
+      | "damaged"
+      | "expired"
+      | "adjustment";
+
+    let quantity = body.quantity;
+
+    if (body.movementType === "entry") {
+      movementType = "entry";
+    } else if (body.movementType === "return") {
+      movementType = "return";
+    } else if (body.movementType === "adjustment") {
+      if (body.adjustmentDirection === "increase") {
+        movementType = "adjustment";
+      } else {
+        movementType = "adjustment";
+      }
+    } else {
+      movementType = body.movementType;
+    }
+
+    const updatedBody = {
+      ...body,
+      quantity,
+    };
+
+    const isInbound =
+      movementType === "entry" ||
+      movementType === "return" ||
+      (
+        movementType === "adjustment" &&
+        body.adjustmentDirection === "increase"
+      );
+
+    const movementResult = isInbound
+      ? await registerInboundMovement(
+          env,
+          product,
+          updatedBody,
+          adminSession!,
+          movementType as "entry" | "return",
+          body.note
+        )
+      : await registerOutboundMovement(
+          env,
+          product,
+          updatedBody,
+          adminSession!,
+          movementType as
+            | "exit"
+            | "sale"
+            | "damaged"
+            | "expired"
+            | "adjustment",
+          body.note
+        );
+
+    if (!movementResult) {
+      return jsonError(
+        "No se pudo registrar el movimiento. Comprueba las existencias e inténtalo nuevamente.",
+        409
+      );
+    }
+
+    return json({
+      success: true,
+      message: "Movimiento de inventario registrado.",
+    });
+  }
+
+  return env.ASSETS.fetch(request);
 }
 
 export default {
   async fetch(
     request: Request,
-    env: Env,
-    _ctx: ExecutionContext
+    env: Env
   ): Promise<Response> {
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
-    const method = request.method.toUpperCase();
-
     try {
-      // Comprobación del servidor
-      if (path === "/api/health" && method === "GET") {
-        return json({
-          success: true,
-          message: "Servidor funcionando correctamente.",
-        });
-      }
-
-      // Inicio de sesión
-      if (
-        path === "/api/admin/login" &&
-        method === "POST"
-      ) {
-        return adminLogin(request, env);
-      }
-
-      // Cierre de sesión
-      if (
-        path === "/api/admin/logout" &&
-        method === "POST"
-      ) {
-        return adminLogout();
-      }
-
-      // Comprobación de sesión
-      if (
-        path === "/api/admin/session" &&
-        method === "GET"
-      ) {
-        const session = await requireAdmin(request, env);
-
-        if (!session) {
-          return json({ authenticated: false }, 401);
-        }
-
-        return json({
-          authenticated: true,
-          email: session.email,
-        });
-      }
-
-      // Crear pedido público
-      if (
-        path === "/api/orders" &&
-        method === "POST"
-      ) {
-        return createOrder(request, env);
-      }
-
-      // Productos públicos
-      if (
-        path === "/api/products" &&
-        method === "GET"
-      ) {
-        const products = await listProducts(env, false);
-
-        return json(products.map(formatProduct));
-      }
-
-      // Categorías públicas
-      if (
-        path === "/api/categories" &&
-        method === "GET"
-      ) {
-        return json(await listCategories(env, false));
-      }
-
-      // A partir de aquí se requiere sesión administrativa
-      if (path.startsWith("/api/admin/")) {
-        const session = await requireAdmin(request, env);
-
-        if (!session) {
-          return jsonError("No autorizado. Inicia sesión.", 401);
-        }
-
-        // Pedidos administrativos
-        if (
-          path === "/api/admin/orders" &&
-          method === "GET"
-        ) {
-          return json(await listAdminOrders(env));
-        }
-
-        const orderStatusMatch = path.match(
-          /^\/api\/admin\/orders\/(\d+)\/status$/
-        );
-
-        if (
-          orderStatusMatch &&
-          method === "PATCH"
-        ) {
-          return updateAdminOrderStatus(
-            request,
-            env,
-            Number(orderStatusMatch[1])
-          );
-        }
-
-        // Categorías administrativas
-        if (
-          path === "/api/admin/categories" &&
-          method === "GET"
-        ) {
-          return json(await listCategories(env, true));
-        }
-
-        if (
-          path === "/api/admin/categories" &&
-          method === "POST"
-        ) {
-          return createCategory(request, env);
-        }
-
-        const categoryMatch = path.match(
-          /^\/api\/admin\/categories\/(\d+)$/
-        );
-
-        if (categoryMatch) {
-          const categoryId = Number(categoryMatch[1]);
-
-          if (
-            method === "PUT" ||
-            method === "PATCH"
-          ) {
-            return updateCategory(
-              request,
-              env,
-              categoryId
-            );
-          }
-
-          if (method === "DELETE") {
-            return deleteCategory(env, categoryId);
-          }
-        }
-
-        // Productos administrativos
-        if (
-          path === "/api/admin/products" &&
-          method === "GET"
-        ) {
-          const products = await listProducts(env, true);
-
-          return json(products.map(formatProduct));
-        }
-
-        if (
-          path === "/api/admin/products" &&
-          method === "POST"
-        ) {
-          return createProduct(request, env, session);
-        }
-
-        const productMatch = path.match(
-          /^\/api\/admin\/products\/(\d+)$/
-        );
-
-        if (productMatch) {
-          const productId = Number(productMatch[1]);
-
-          if (
-            method === "PUT" ||
-            method === "PATCH"
-          ) {
-            return updateProduct(
-              request,
-              env,
-              productId
-            );
-          }
-
-          if (method === "DELETE") {
-            return deactivateProduct(
-              env,
-              productId
-            );
-          }
-        }
-
-        // Movimientos de inventario
-        if (
-          path === "/api/admin/inventory/movements" &&
-          method === "GET"
-        ) {
-          return json(
-            await listInventoryMovements(env, url)
-          );
-        }
-
-        if (
-          path === "/api/admin/inventory/movements" &&
-          method === "POST"
-        ) {
-          return createInventoryMovement(
-            request,
-            env,
-            session
-          );
-        }
-
-        return jsonError(
-          "La ruta administrativa solicitada no existe.",
-          404
-        );
-      }
-
-      // Archivos de la aplicación: HTML, CSS, JS, imágenes, etc.
-      return env.ASSETS.fetch(request);
+      return await handleRequest(request, env);
     } catch (error) {
       console.error("Worker error:", error);
 
       return jsonError(
-        "Ocurrió un error interno en el servidor.",
+        "Ocurrió un error interno del servidor.",
         500
       );
     }
