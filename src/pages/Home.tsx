@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   ShoppingCart,
   Search,
@@ -10,15 +12,19 @@ import {
 import ProductCatalog from "./ProductCatalog";
 
 const categories = [
+  "Todos",
   "Alimentos",
   "Bebidas",
   "Aseo personal",
-  "Limpieza",
-  "Hogar",
-  "Otros productos"
+  "Productos de limpieza",
+  "Productos para el hogar"
 ];
 
 export default function Home() {
+  const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] =
+    useState("Todos");
+
   return (
     <main className="store-container">
 
@@ -34,11 +40,22 @@ export default function Home() {
         </div>
 
         <div className="header-actions">
-          <button className="icon-button" aria-label="Menú">
+          <button
+            className="icon-button"
+            aria-label="Menú"
+            type="button"
+          >
             <Menu size={20} />
           </button>
 
-          <button className="icon-button cart-button">
+          <button
+            className="icon-button cart-button"
+            type="button"
+            onClick={() => {
+              document.getElementById("catalogo-productos")
+                ?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
             <ShoppingCart size={20} />
             <span>Carrito</span>
           </button>
@@ -52,6 +69,8 @@ export default function Home() {
             type="search"
             placeholder="¿Qué producto estás buscando?"
             aria-label="Buscar productos"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
         </div>
       </section>
@@ -93,9 +112,17 @@ export default function Home() {
         <div className="category-list">
           {categories.map((category) => (
             <button
-              className="category-button"
+              className={`category-button ${
+                selectedCategory === category ? "active" : ""
+              }`}
               key={category}
               type="button"
+              aria-pressed={selectedCategory === category}
+              onClick={() => {
+                setSelectedCategory(category);
+                document.getElementById("catalogo-productos")
+                  ?.scrollIntoView({ behavior: "smooth" });
+              }}
             >
               {category}
             </button>
@@ -103,7 +130,14 @@ export default function Home() {
         </div>
       </section>
 
-      <ProductCatalog />
+      <div id="catalogo-productos">
+        <ProductCatalog
+          searchValue={search}
+          onSearchValueChange={setSearch}
+          selectedCategoryValue={selectedCategory}
+          onSelectedCategoryChange={setSelectedCategory}
+        />
+      </div>
 
       <section className="benefits">
         <div className="benefit">
