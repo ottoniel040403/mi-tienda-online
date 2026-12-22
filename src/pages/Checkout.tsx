@@ -38,7 +38,20 @@ interface CheckoutProps {
   onReserve: (reservation: CustomerReservation) => void;
 }
 
-function calculateDeliveryDate() {
+// Genera la fecha utilizando el calendario local,
+// evitando errores de conversión UTC.
+function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+// Antes de las 4:00 p. m., entrega el mismo día.
+// Desde las 4:00 p. m., entrega al día siguiente.
+// Los domingos se trasladan al lunes.
+function calculateDeliveryDate(): string {
   const now = new Date();
   const delivery = new Date(now);
 
@@ -46,12 +59,24 @@ function calculateDeliveryDate() {
     delivery.setDate(delivery.getDate() + 1);
   }
 
-  // Evitar programar entregas en domingo.
   if (delivery.getDay() === 0) {
     delivery.setDate(delivery.getDate() + 1);
   }
 
-  return delivery.toISOString().split("T")[0];
+  return formatLocalDate(delivery);
+}
+
+function formatDeliveryDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+
+  const localDate = new Date(year, month - 1, day, 12);
+
+  return localDate.toLocaleDateString("es", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
 }
 
 export default function Checkout({
@@ -69,16 +94,36 @@ export default function Checkout({
   const [instructions, setInstructions] = useState("");
   const [contactPreference, setContactPreference] = useState("WhatsApp");
 
+  const [formError, setFormError] = useState("");
+
   const deliveryDate = calculateDeliveryDate();
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFormError("");
 
     if (items.length === 0) {
+      setFormError("Tu carrito está vacío.");
       return;
     }
 
-    onReserve({
+    if (
+      !firstName.trim() ||
+      !lastName.trim() ||
+      !phone.trim() ||
+      !address.trim() ||
+      !municipality.trim()
+    ) {
+      setFormError("Completa todos los campos obligatorios.");
+      return;
+    }
+
+    if (phone.trim().length < 7) {
+      setFormError("Introduce un número de teléfono válido.");
+      return;
+    }
+
+    const reservation: CustomerReservation = {
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       phone: phone.trim(),
@@ -91,7 +136,9 @@ export default function Checkout({
       paymentMethod: "Efectivo al recibir",
       items,
       subtotal
-    });
+    };
+
+    onReserve(reservation);
   }
 
   const inputStyle = {
@@ -102,7 +149,8 @@ export default function Checkout({
     fontSize: "15px",
     background: "#fff",
     color: "#26352b",
-    outline: "none"
+    outline: "none",
+    boxSizing: "border-box" as const
   };
 
   const labelStyle = {
@@ -165,6 +213,23 @@ export default function Checkout({
       </div>
 
       <form onSubmit={handleSubmit}>
+        {formError && (
+          <div
+            role="alert"
+            style={{
+              padding: "13px 15px",
+              marginBottom: "18px",
+              borderRadius: "10px",
+              border: "1px solid #e4aeae",
+              background: "#fff7f7",
+              color: "#a33b3b",
+              fontSize: "14px"
+            }}
+          >
+            {formError}
+          </div>
+        )}
+
         <div
           style={{
             background: "#fff",
@@ -194,6 +259,7 @@ export default function Checkout({
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="Tu nombre"
                 required
+                maxLength={100}
                 autoComplete="given-name"
               />
             </div>
@@ -206,6 +272,7 @@ export default function Checkout({
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="Tus apellidos"
                 required
+                maxLength={100}
                 autoComplete="family-name"
               />
             </div>
@@ -219,6 +286,7 @@ export default function Checkout({
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Número de contacto"
                 required
+                maxLength={30}
                 autoComplete="tel"
               />
             </div>
@@ -231,7 +299,9 @@ export default function Checkout({
                 onChange={(e) => setContactPreference(e.target.value)}
               >
                 <option value="WhatsApp">WhatsApp</option>
-                <option value="Llamada telefónica">Llamada telefónica</option>
+                <option value="Llamada telefónica">
+                  Llamada telefónica
+                </option>
                 <option value="Cualquiera">Cualquiera</option>
               </select>
             </div>
@@ -254,35 +324,48 @@ export default function Checkout({
 
           <div style={{ display: "grid", gap: "16px" }}>
             <div>
-              <label style={labelStyle}>Dirección completa *</label>
+              <label style={labelStyle}>
+                Dirección completa *
+              </label>
               <input
                 style={inputStyle}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Calle, número, edificio o casa"
                 required
+                maxLength={500}
                 autoComplete="street-address"
               />
             </div>
 
             <div>
-              <label style={labelStyle}>Municipio o localidad *</label>
+              <label style={labelStyle}>
+                Municipio o localidad *
+              </label>
               <input
                 style={inputStyle}
                 value={municipality}
                 onChange={(e) => setMunicipality(e.target.value)}
                 placeholder="Indica tu municipio"
                 required
+                maxLength={150}
               />
             </div>
 
             <div>
-              <label style={labelStyle}>Puntos de referencia</label>
+              <label style={labelStyle}>
+                Puntos de referencia
+              </label>
               <textarea
-                style={{ ...inputStyle, minHeight: "75px", resize: "vertical" }}
+                style={{
+                  ...inputStyle,
+                  minHeight: "75px",
+                  resize: "vertical"
+                }}
                 value={references}
                 onChange={(e) => setReferences(e.target.value)}
                 placeholder="Ejemplo: casa frente al parque..."
+                maxLength={1000}
               />
             </div>
 
@@ -291,10 +374,15 @@ export default function Checkout({
                 Instrucciones para el repartidor
               </label>
               <textarea
-                style={{ ...inputStyle, minHeight: "75px", resize: "vertical" }}
+                style={{
+                  ...inputStyle,
+                  minHeight: "75px",
+                  resize: "vertical"
+                }}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="Indicaciones adicionales..."
+                maxLength={1000}
               />
             </div>
           </div>
@@ -310,7 +398,10 @@ export default function Checkout({
           }}
         >
           <h3 style={{ marginTop: 0 }}>
-            <CalendarDays size={19} style={{ verticalAlign: "middle" }} />{" "}
+            <CalendarDays
+              size={19}
+              style={{ verticalAlign: "middle" }}
+            />{" "}
             Información de entrega
           </h3>
 
@@ -318,21 +409,26 @@ export default function Checkout({
             Fecha estimada:
           </p>
 
-          <strong style={{ fontSize: "18px", color: "#16834d" }}>
-            {new Date(deliveryDate + "T12:00:00").toLocaleDateString(
-              "es",
-              {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric"
-              }
-            )}
+          <strong
+            style={{
+              fontSize: "18px",
+              color: "#16834d",
+              textTransform: "capitalize"
+            }}
+          >
+            {formatDeliveryDate(deliveryDate)}
           </strong>
 
           <p style={{ color: "#69766d", fontSize: "13px" }}>
-            La fecha es provisional y podrá ser confirmada o modificada
-            por la tienda.
+            Los pedidos realizados antes de las 4:00 p. m.
+            tienen entrega estimada para el mismo día.
+            Después de esa hora, para el día siguiente.
+            Los domingos se trasladan al lunes.
+          </p>
+
+          <p style={{ color: "#69766d", fontSize: "13px" }}>
+            La fecha es provisional y podrá ser confirmada o
+            modificada por la tienda.
           </p>
         </div>
 
@@ -346,7 +442,10 @@ export default function Checkout({
           }}
         >
           <h3 style={{ marginTop: 0 }}>
-            <ShoppingBag size={19} style={{ verticalAlign: "middle" }} />{" "}
+            <ShoppingBag
+              size={19}
+              style={{ verticalAlign: "middle" }}
+            />{" "}
             Resumen de tu pedido
           </h3>
 
@@ -364,6 +463,7 @@ export default function Checkout({
               <span>
                 {item.name} × {item.quantity}
               </span>
+
               <strong>
                 ${(item.price * item.quantity).toFixed(2)}
               </strong>
@@ -383,8 +483,8 @@ export default function Checkout({
           </div>
 
           <p style={{ color: "#69766d", fontSize: "13px" }}>
-            El costo de entrega, si corresponde, se confirmará antes
-            de finalizar el pedido.
+            El costo de entrega, si corresponde, se confirmará
+            antes de finalizar el pedido.
           </p>
 
           <div
@@ -398,9 +498,17 @@ export default function Checkout({
             }}
           >
             <Banknote size={23} color="#16834d" />
+
             <div>
               <strong>Pago en efectivo al recibir</strong>
-              <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#69766d" }}>
+
+              <p
+                style={{
+                  margin: "4px 0 0",
+                  fontSize: "13px",
+                  color: "#69766d"
+                }}
+              >
                 No se realizan pagos en línea.
               </p>
             </div>
@@ -424,7 +532,10 @@ export default function Checkout({
         >
           <MessageCircle
             size={19}
-            style={{ verticalAlign: "middle", marginRight: "8px" }}
+            style={{
+              verticalAlign: "middle",
+              marginRight: "8px"
+            }}
           />
           Continuar con mi reserva
         </button>
@@ -437,7 +548,8 @@ export default function Checkout({
             marginTop: "14px"
           }}
         >
-          Tus datos se utilizarán para gestionar la entrega de tu pedido.
+          Tus datos se utilizarán para gestionar la entrega
+          de tu pedido.
         </p>
       </form>
     </section>
