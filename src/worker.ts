@@ -71,6 +71,57 @@ interface LotRow {
   expiration_date: string | null;
 }
 
+// PEDIDOS
+
+interface OrderRequestItem {
+  productId: number;
+  quantity: number;
+}
+
+interface OrderRequest {
+  customerName: string;
+  phone: string;
+  address: string;
+  locality?: string;
+  references?: string;
+  instructions?: string;
+  contactPreference?: string;
+  deliveryDate?: string;
+  items: OrderRequestItem[];
+}
+
+interface OrderProductRow {
+  id: number;
+  name: string;
+  price_cents: number;
+  stock: number;
+}
+
+interface OrderRow {
+  id: number;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  delivery_address: string;
+  locality: string | null;
+  delivery_notes: string | null;
+  subtotal_cents: number;
+  shipping_cents: number;
+  total_cents: number;
+  payment_method: string;
+  status: string;
+  created_at: string;
+}
+
+interface OrderItemRow {
+  id: number;
+  order_id: number;
+  product_id: number | null;
+  product_name: string;
+  quantity: number;
+  unit_price_cents: number;
+}
+
 const SESSION_COOKIE = "admin_session";
 const SESSION_DURATION = 8 * 60 * 60;
 
@@ -540,8 +591,6 @@ async function registerInboundMovement(
         newStock, note, session.email
       ),
 
-      // La cantidad cero provoca un error CHECK si falló
-      // cualquiera de las operaciones anteriores.
       env.DB.prepare(`
         INSERT INTO inventory_movement_lots (
           movement_id, lot_id, quantity
@@ -656,8 +705,6 @@ async function registerOutboundMovement(
     );
   }
 
-  // Los IDs proceden de la consulta numérica a D1.
-  // Las cantidades también son enteros validados.
   const caseExpression = allocations
     .map(item => `WHEN ${item.id} THEN ${item.quantity}`)
     .join(" ");
@@ -719,8 +766,6 @@ async function registerOutboundMovement(
 
   allocations.forEach((allocation, index) => {
     if (index === 0) {
-      // Primera relación: comprueba que el movimiento se insertó.
-      // Si no existe, la restricción CHECK fuerza el rollback.
       statements.push(env.DB.prepare(`
         INSERT INTO inventory_movement_lots (
           movement_id, lot_id, quantity
@@ -732,7 +777,6 @@ async function registerOutboundMovement(
           CASE WHEN changes() = 1 THEN ? ELSE 0 END
       `).bind(product.id, allocation.id, allocation.quantity));
     } else {
-      // Las siguientes relaciones utilizan el mismo movimiento.
       statements.push(env.DB.prepare(`
         INSERT INTO inventory_movement_lots (
           movement_id, lot_id, quantity
@@ -781,6 +825,312 @@ async function registerOutboundMovement(
       "La salida no pudo completarse. La operación se revirtió para proteger el inventario.",
       409
     );
+  }
+}
+
+// VALIDAR FECHA DE ENTREGA
+
+function validDateString(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value;
+}
+
+// CREAR PEDIDO
+
+async function createOrder(request: Request, env: Env): Promise<Response> {
+  if (!(request.headers.get("Content-Type") ?? "")
+    .toLowerCase().includes("application/json")) {
+    return jsonError("Formato de solicitud no válido.", 415);
+  }
+
+  let body: OrderRequest;
+
+  try {
+    body = await request.json() as OrderRequest;
+  } catch {
+    return jsonError("El contenido del pedido no es válido.", 400);
+  }
+
+  const customerName = body.customerName?.trim();
+  const phone = body.phone?.trim();
+  const address = body.address?.trim();
+  const locality = body.locality?.trim() || "";
+  const references = body.references?.trim() || "";
+  const instructions = body.instructions?.trim() || "";
+  const contactPreference = body.contactPreference?.trim() || "";
+  const deliveryDate = body.deliveryDate?.trim() || "";
+
+  if (!validText(customerName, 150)) {
+    return jsonError("Introduce el nombre completo del cliente.", 400);
+  }
+
+  if (!validText(phone, 40)) {
+    return jsonError("Introduce un teléfono válido.", 400);
+  }
+
+  if (!validText(address, 300)) {
+    return jsonError("Introduce una dirección válida.", 400);
+  }
+
+  if (
+    locality.length > 120 ||
+    references.length > 500 ||
+    instructions.length > 500 ||
+    contactPreference.length > 30
+  ) {
+    return jsonError("Uno de los campos supera la longitud permitida.", 400);
+  }
+
+  if (deliveryDate && !validDateString(deliveryDate)) {
+    return jsonError("La fecha de entrega no es válida.", 400);
+  }
+
+  if (
+    !Array.isArray(body.items) ||
+    body.items.length < 1 ||
+    body.items.length > 30
+  ) {
+    return jsonError("El pedido debe contener entre 1 y 30 productos.", 400);
+  }
+
+  const seenProducts = new Set<number>();
+  const validatedItems: Array<{
+    product: OrderProductRow;
+    quantity: number;
+  }> = [];
+
+  let subtotalCents = 0;
+
+  for (const item of body.items) {
+    if (
+      !item ||
+      !Number.isSafeInteger(item.productId) ||
+      item.productId <= 0 ||
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity < 1 ||
+      item.quantity > 99
+    ) {
+      return jsonError("Hay un producto o una cantidad inválida.", 400);
+    }
+
+    if (seenProducts.has(item.productId)) {
+      return jsonError("El pedido contiene productos duplicados.", 400);
+    }
+
+    seenProducts.add(item.productId);
+
+    const product = await env.DB.prepare(`
+      SELECT
+        p.id,
+        p.name,
+        p.price_cents,
+        p.stock
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      WHERE p.id = ?
+        AND p.active = 1
+        AND (p.category_id IS NULL OR c.active = 1)
+    `).bind(item.productId).first<OrderProductRow>();
+
+    if (!product) {
+      return jsonError("Uno de los productos ya no está disponible.", 409);
+    }
+
+    if (product.stock < item.quantity) {
+      return jsonError(
+        `No hay existencias suficientes de ${product.name}.`,
+        409
+      );
+    }
+
+    if (
+      !Number.isSafeInteger(product.price_cents) ||
+      product.price_cents < 0
+    ) {
+      return jsonError("El precio de un producto no es válido.", 500);
+    }
+
+    subtotalCents += product.price_cents * item.quantity;
+
+    if (!Number.isSafeInteger(subtotalCents)) {
+      return jsonError("El total del pedido supera el límite permitido.", 400);
+    }
+
+    validatedItems.push({
+      product,
+      quantity: item.quantity
+    });
+  }
+
+  const orderNumber =
+    `PED-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+  const deliveryNotes = JSON.stringify({
+    references,
+    instructions,
+    contactPreference,
+    deliveryDate
+  });
+
+  const statements = [
+    env.DB.prepare(`
+      INSERT INTO orders (
+        order_number,
+        customer_name,
+        customer_phone,
+        delivery_address,
+        locality,
+        delivery_notes,
+        subtotal_cents,
+        shipping_cents,
+        total_cents,
+        payment_method,
+        status
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'cash_on_delivery', 'new')
+    `).bind(
+      orderNumber,
+      customerName,
+      phone,
+      address,
+      locality || null,
+      deliveryNotes,
+      subtotalCents,
+      subtotalCents
+    ),
+
+    ...validatedItems.map(({ product, quantity }) =>
+      env.DB.prepare(`
+        INSERT INTO order_items (
+          order_id,
+          product_id,
+          product_name,
+          quantity,
+          unit_price_cents
+        )
+        SELECT
+          id,
+          ?,
+          ?,
+          ?,
+          ?
+        FROM orders
+        WHERE order_number = ?
+      `).bind(
+        product.id,
+        product.name,
+        quantity,
+        product.price_cents,
+        orderNumber
+      )
+    )
+  ];
+
+  try {
+    await env.DB.batch(statements);
+
+    const savedOrder = await env.DB.prepare(`
+      SELECT id, order_number
+      FROM orders
+      WHERE order_number = ?
+    `).bind(orderNumber)
+      .first<{ id: number; order_number: string }>();
+
+    if (!savedOrder) {
+      return jsonError("No se pudo verificar el pedido guardado.", 500);
+    }
+
+    return Response.json({
+      success: true,
+      message: "Solicitud de pedido registrada.",
+      order: {
+        id: savedOrder.id,
+        orderNumber: savedOrder.order_number,
+        status: "new",
+        subtotal: subtotalCents / 100,
+        shipping: 0,
+        total: subtotalCents / 100,
+        paymentMethod: "Efectivo al recibir",
+        deliveryDate
+      }
+    }, { status: 201 });
+  } catch (error) {
+    console.error("Error guardando pedido:", error);
+    return jsonError("No se pudo registrar el pedido.", 500);
+  }
+}
+
+// CONSULTAR PEDIDOS DESDE ADMINISTRACIÓN
+
+async function listAdminOrders(env: Env): Promise<Response> {
+  try {
+    const ordersResult = await env.DB.prepare(`
+      SELECT
+        id,
+        order_number,
+        customer_name,
+        customer_phone,
+        delivery_address,
+        locality,
+        delivery_notes,
+        subtotal_cents,
+        shipping_cents,
+        total_cents,
+        payment_method,
+        status,
+        created_at
+      FROM orders
+      ORDER BY created_at DESC, id DESC
+      LIMIT 100
+    `).all<OrderRow>();
+
+    const orders = ordersResult.results ?? [];
+
+    const itemsResult = await env.DB.prepare(`
+      SELECT
+        oi.id,
+        oi.order_id,
+        oi.product_id,
+        oi.product_name,
+        oi.quantity,
+        oi.unit_price_cents
+      FROM order_items oi
+      INNER JOIN orders o ON o.id = oi.order_id
+      WHERE o.id IN (
+        SELECT id
+        FROM orders
+        ORDER BY created_at DESC, id DESC
+        LIMIT 100
+      )
+      ORDER BY oi.id ASC
+    `).all<OrderItemRow>();
+
+    const itemsByOrder = new Map<number, OrderItemRow[]>();
+
+    for (const item of itemsResult.results ?? []) {
+      const current = itemsByOrder.get(item.order_id) ?? [];
+      current.push(item);
+      itemsByOrder.set(item.order_id, current);
+    }
+
+    return Response.json({
+      success: true,
+      total: orders.length,
+      orders: orders.map(order => ({
+        ...order,
+        subtotal: order.subtotal_cents / 100,
+        shipping: order.shipping_cents / 100,
+        total: order.total_cents / 100,
+        items: itemsByOrder.get(order.id) ?? []
+      }))
+    });
+  } catch (error) {
+    console.error("Error consultando pedidos:", error);
+    return jsonError("No se pudieron consultar los pedidos.", 500);
   }
 }
 
@@ -897,6 +1247,32 @@ export default {
         { success: true, message: "Sesión cerrada." },
         { headers: { "Set-Cookie": expiredSessionCookie() } }
       );
+    }
+
+    // CREAR PEDIDO DESDE LA TIENDA
+
+    if (path === "/api/orders") {
+      if (method !== "POST") {
+        return jsonError("Método no permitido.", 405);
+      }
+
+      return createOrder(request, env);
+    }
+
+    // CONSULTAR PEDIDOS DESDE ADMINISTRACIÓN
+
+    if (path === "/api/admin/orders") {
+      const session = await getAdminSession(request, env);
+
+      if (!session) {
+        return jsonError("Debes iniciar sesión como administrador.", 401);
+      }
+
+      if (method !== "GET") {
+        return jsonError("Método no permitido.", 405);
+      }
+
+      return listAdminOrders(env);
     }
 
     // CATEGORÍAS PÚBLICAS
@@ -1281,9 +1657,6 @@ export default {
             }, { status: 201 });
           }
 
-          // Crear producto, lote de apertura y stock en una sola
-          // transacción. Si falla la actualización del stock,
-          // el último UPDATE viola el CHECK y revierte el batch.
           const statements = [
             env.DB.prepare(`
               INSERT INTO products (
@@ -1327,8 +1700,6 @@ export default {
               AND changes() = 1
             `).bind(openingStock),
 
-            // Si el UPDATE anterior no afectó una fila, este
-            // UPDATE intenta violar el CHECK de cantidad del lote.
             env.DB.prepare(`
               UPDATE inventory_lots
               SET available_quantity = -1
