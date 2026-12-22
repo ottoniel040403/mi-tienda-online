@@ -226,7 +226,7 @@ cancelled: "Cancelado"
 };
 
 function formatMoney(cents: number | undefined) {
-return $${((cents ?? 0) / 100).toFixed(2)};
+return `$${((cents ?? 0) / 100).toFixed(2)}`;
 }
 
 function parseDeliveryNotes(value?: string | null): DeliveryNotes {
@@ -669,7 +669,7 @@ try {
 
 async function deactivateProduct(product: Product) {
 const confirmed = window.confirm(
-¿Quieres desactivar el producto "${product.name}"?
+`¿Quieres desactivar el producto "${product.name}"?`
 );
 
 if (!confirmed) return;
@@ -679,7 +679,7 @@ setNotice("");
 
 try {
   const response = await fetch(
-    /api/admin/products/${product.id},
+    `/api/admin/products/${product.id}`,
     {
       method: "DELETE",
       credentials: "same-origin"
@@ -749,7 +749,7 @@ try {
 
   const response = await fetch(
     editing
-      ? /api/admin/categories/${editingCategoryId}
+      ? `/api/admin/categories/${editingCategoryId}`
       : "/api/admin/categories",
     {
       method: editing ? "PUT" : "POST",
@@ -795,8 +795,8 @@ const isActive = category.active === 1;
 
 const confirmed = window.confirm(
   isActive
-  ? ¿Quieres desactivar la categoría "${category.name}"? Los productos asociados se conservarán, pero dejarán de aparecer en el catálogo público.
-    : ¿Quieres activar nuevamente la categoría "${category.name}"?
+  ? `¿Quieres desactivar la categoría "${category.name}"? Los productos asociados se conservarán, pero dejarán de aparecer en el catálogo público.`
+    : `¿Quieres activar nuevamente la categoría "${category.name}"?`
 );
 
 if (!confirmed) return;
@@ -807,8 +807,8 @@ setNotice("");
 try {
   const response = await fetch(
     isActive
-      ? /api/admin/categories/${category.id}
-      : /api/admin/categories/${category.id}/activate,
+      ? `/api/admin/categories/${category.id}`
+      : `/api/admin/categories/${category.id}/activate`,
     {
       method: isActive ? "DELETE" : "PATCH",
       credentials: "same-origin"
@@ -964,7 +964,7 @@ return date.toLocaleString("es", {
 function movementProductName(movement: Movement) {
 return movement.product_name ??
 products.find((product) => product.id === movement.product_id)?.name ??
-Producto #${movement.product_id};
+`Producto #${movement.product_id}`;
 }
 
 if (loading) {
@@ -1343,7 +1343,7 @@ Sesión iniciada como {adminEmail}
                   fontSize: "14px"
                 }}>
                   {order.delivery_address}
-                  {order.locality ? body: JSON.stringify(p: ""}
+                  {order.locality ? `, ${order.locality}` : ""}
                 </p>
               </div>
 
