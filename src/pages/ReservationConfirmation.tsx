@@ -9,12 +9,14 @@ import type { CustomerReservation } from "./Checkout";
 
 interface ReservationConfirmationProps {
   reservation: CustomerReservation;
+  orderNumber?: string;
   onBack: () => void;
   onEdit: () => void;
 }
 
 export default function ReservationConfirmation({
   reservation,
+  orderNumber,
   onBack,
   onEdit
 }: ReservationConfirmationProps) {
@@ -32,9 +34,12 @@ export default function ReservationConfirmation({
     const message = `
 SOLICITUD DE RESERVA
 
+${orderNumber ? `NÚMERO DE PEDIDO: ${orderNumber}` : "Número de pedido: Pendiente de asignación"}
+
 DATOS DEL CLIENTE
 Nombre: ${reservation.firstName} ${reservation.lastName}
 Teléfono: ${reservation.phone}
+Preferencia de contacto: ${reservation.contactPreference || "No indicada"}
 
 DIRECCIÓN DE ENTREGA
 Dirección: ${reservation.address}
@@ -47,10 +52,12 @@ ${itemsText}
 
 SUBTOTAL: $${reservation.subtotal.toFixed(2)}
 
-Fecha estimada: ${reservation.deliveryDate}
+Fecha estimada de entrega: ${reservation.deliveryDate}
 Método de pago: Efectivo al recibir.
 
 Esta es una solicitud de reserva pendiente de confirmación por la tienda.
+Por favor, confirma la recepción y disponibilidad de los productos.
+
     `.trim();
 
     const whatsappUrl =
@@ -82,8 +89,81 @@ Esta es una solicitud de reserva pendiente de confirmación por la tienda.
           <h2>Tu solicitud está preparada</h2>
 
           <p style={{ color: "#69766d" }}>
-            Comparte los datos de tu pedido por WhatsApp para
-            que la tienda pueda recibir tu solicitud.
+            Tu pedido ha sido registrado. Comparte los datos
+            por WhatsApp para que la tienda pueda recibir
+            y gestionar tu solicitud.
+          </p>
+        </div>
+
+        {orderNumber && (
+          <div
+            style={{
+              background: "#f2f8f3",
+              border: "1px solid #dcebdc",
+              borderRadius: "12px",
+              padding: "16px",
+              marginBottom: "22px",
+              textAlign: "center"
+            }}
+          >
+            <span
+              style={{
+                display: "block",
+                color: "#69766d",
+                fontSize: "13px",
+                marginBottom: "5px"
+              }}
+            >
+              Número de pedido
+            </span>
+
+            <strong
+              style={{
+                color: "#16834d",
+                fontSize: "23px"
+              }}
+            >
+              {orderNumber}
+            </strong>
+          </div>
+        )}
+
+        <h3>Datos de entrega</h3>
+
+        <div
+          style={{
+            background: "#fafcf9",
+            borderRadius: "10px",
+            padding: "14px",
+            marginBottom: "22px",
+            lineHeight: 1.7
+          }}
+        >
+          <p>
+            <strong>Cliente:</strong>{" "}
+            {reservation.firstName} {reservation.lastName}
+          </p>
+
+          <p>
+            <strong>Teléfono:</strong> {reservation.phone}
+          </p>
+
+          <p>
+            <strong>Dirección:</strong> {reservation.address}
+          </p>
+
+          <p>
+            <strong>Municipio:</strong> {reservation.municipality}
+          </p>
+
+          <p>
+            <strong>Referencias:</strong>{" "}
+            {reservation.references || "No indicadas"}
+          </p>
+
+          <p>
+            <strong>Instrucciones:</strong>{" "}
+            {reservation.instructions || "Ninguna"}
           </p>
         </div>
 
@@ -137,11 +217,13 @@ Esta es una solicitud de reserva pendiente de confirmación por la tienda.
           }}
         >
           <strong>Entrega estimada:</strong>
-          <p style={{ margin: "5px 0" }}>
+
+          <p style={{ margin: "5px 0 15px" }}>
             {reservation.deliveryDate}
           </p>
 
           <strong>Método de pago:</strong>
+
           <p style={{ margin: "5px 0" }}>
             Efectivo al recibir
           </p>
@@ -206,7 +288,10 @@ Esta es una solicitud de reserva pendiente de confirmación por la tienda.
         >
           <ArrowLeft
             size={17}
-            style={{ verticalAlign: "middle", marginRight: "6px" }}
+            style={{
+              verticalAlign: "middle",
+              marginRight: "6px"
+            }}
           />
           Volver a la tienda
         </button>
@@ -221,9 +306,10 @@ Esta es una solicitud de reserva pendiente de confirmación por la tienda.
             marginTop: "18px"
           }}
         >
-          Tu solicitud todavía no está confirmada. La tienda
-          deberá recibirla y confirmar la disponibilidad y
-          las condiciones de entrega.
+          Tu solicitud ha sido registrada, pero todavía
+          está pendiente de confirmación por la tienda.
+          Debes compartir el mensaje por WhatsApp y esperar
+          la confirmación de disponibilidad y entrega.
         </p>
       </div>
     </section>
