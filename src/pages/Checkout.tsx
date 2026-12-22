@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   MapPin,
-  Phone,
   User,
   CalendarDays,
   Banknote,
@@ -43,9 +42,7 @@ function calculateDeliveryDate() {
   const now = new Date();
   const delivery = new Date(now);
 
-  if (
-    now.getHours() >= 16
-  ) {
+  if (now.getHours() >= 16) {
     delivery.setDate(delivery.getDate() + 1);
   }
 
