@@ -70,6 +70,45 @@ interface CategoryForm {
   name: string;
 }
 
+type MovementType =
+  | "entry"
+  | "exit"
+  | "sale"
+  | "return"
+  | "damaged"
+  | "expired"
+  | "adjustment";
+
+interface Movement {
+  id: number;
+  product_id: number;
+  product_name?: string;
+  movement_type: MovementType;
+  quantity: number;
+  previous_stock: number;
+  new_stock: number;
+  note?: string | null;
+  notes?: string | null;
+  performed_by?: string | null;
+  created_at: string;
+}
+
+interface MovementsResponse {
+  success: boolean;
+  total?: number;
+  movements?: Movement[];
+  error?: string;
+  message?: string;
+}
+
+interface MovementForm {
+  productId: string;
+  movementType: MovementType;
+  quantity: string;
+  note: string;
+  adjustmentDirection: "increase" | "decrease";
+}
+
 const emptyForm: ProductForm = {
   name: "",
   description: "",
@@ -85,6 +124,14 @@ const emptyForm: ProductForm = {
 
 const emptyCategoryForm: CategoryForm = {
   name: ""
+};
+
+const emptyMovementForm: MovementForm = {
+  productId: "",
+  movementType: "entry",
+  quantity: "1",
+  note: "",
+  adjustmentDirection: "increase"
 };
 
 const inputStyle: React.CSSProperties = {
@@ -115,6 +162,16 @@ const primaryButton: React.CSSProperties = {
   cursor: "pointer"
 };
 
+const movementLabels: Record<MovementType, string> = {
+  entry: "Entrada de mercancía",
+  exit: "Salida de mercancía",
+  sale: "Venta",
+  return: "Devolución",
+  damaged: "Producto dañado",
+  expired: "Producto vencido",
+  adjustment: "Ajuste de inventario"
+};
+
 export default function Admin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -136,6 +193,16 @@ export default function Admin() {
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [categoryForm, setCategoryForm] =
     useState<CategoryForm>(emptyCategoryForm);
+
+  // ESTADOS DEL INVENTARIO
+
+  const [movements, setMovements] = useState<Movement[]>([]);
+  const [loadingMovements, setLoadingMovements] = useState(false);
+  const [savingMovement, setSavingMovement] = useState(false);
+  const [movementForm, setMovementForm] =
+    useState<MovementForm>(emptyMovementForm);
+  const [movementFilter, setMovementFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("all");
 
   useEffect(() => {
     let active = true;
@@ -174,6 +241,7 @@ export default function Admin() {
   useEffect(() => {
     if (authenticated) {
       loadProducts();
+      loadMovements();
     }
   }, [authenticated]);
 
@@ -220,6 +288,39 @@ export default function Admin() {
       );
     } finally {
       setLoadingProducts(false);
+    }
+  }
+
+  // CONSULTAR HISTORIAL DE MOVIMIENTOS
+
+  async function loadMovements() {
+    setLoadingMovements(true);
+
+    try {
+      const response = await fetch(
+        "/api/admin/inventory/movements?limit=100",
+        { credentials: "same-origin" }
+      );
+
+      const data: MovementsResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo cargar el historial de inventario."
+        );
+      }
+
+      setMovements(data.movements ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo cargar el historial de inventario."
+      );
+    } finally {
+      setLoadingMovements(false);
     }
   }
 
@@ -277,6 +378,7 @@ export default function Admin() {
       setPassword("");
       setProducts([]);
       setCategories([]);
+      setMovements([]);
     } catch {
       setError("No se pudo conectar con el servidor.");
     }
@@ -469,7 +571,7 @@ export default function Admin() {
     }
   }
 
-  // ABRIR FORMULARIO DE CATEGORÍA NUEVA
+  // GESTIÓN DE CATEGORÍAS
 
   function startNewCategory() {
     setEditingCategoryId(null);
@@ -479,13 +581,9 @@ export default function Admin() {
     setError("");
   }
 
-  // ABRIR FORMULARIO PARA EDITAR CATEGORÍA
-
   function startEditingCategory(category: Category) {
     setEditingCategoryId(category.id);
-    setCategoryForm({
-      name: category.name
-    });
+    setCategoryForm({ name: category.name });
     setShowCategoryForm(true);
     setNotice("");
     setError("");
@@ -497,8 +595,6 @@ export default function Admin() {
     setEditingCategoryId(null);
     setCategoryForm(emptyCategoryForm);
   }
-
-  // GUARDAR CATEGORÍA NUEVA O EDITADA
 
   async function saveCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -560,8 +656,6 @@ export default function Admin() {
     }
   }
 
-  // ACTIVAR O DESACTIVAR CATEGORÍA
-
   async function toggleCategory(category: Category) {
     const isActive = category.active === 1;
 
@@ -613,6 +707,81 @@ export default function Admin() {
     }
   }
 
+  // REGISTRAR MOVIMIENTO DE INVENTARIO
+
+  async function saveMovement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+
+    const productId = Number(movementForm.productId);
+    const quantity = Number(movementForm.quantity);
+
+    if (
+      !Number.isInteger(productId) ||
+      productId <= 0 ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      setError("Selecciona un producto e introduce una cantidad entera mayor que cero.");
+      return;
+    }
+
+    if (
+      movementForm.movementType === "adjustment" &&
+      !movementForm.adjustmentDirection
+    ) {
+      setError("Selecciona si el ajuste aumenta o disminuye el inventario.");
+      return;
+    }
+
+    setSavingMovement(true);
+
+    try {
+      const payload = {
+        productId,
+        movementType: movementForm.movementType,
+        quantity,
+        note: movementForm.note.trim(),
+        ...(movementForm.movementType === "adjustment"
+          ? { adjustmentDirection: movementForm.adjustmentDirection }
+          : {})
+      };
+
+      const response = await fetch("/api/admin/inventory/movements", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data: MutationResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo registrar el movimiento."
+        );
+      }
+
+      setNotice("Movimiento de inventario registrado correctamente.");
+      setMovementForm(emptyMovementForm);
+
+      await Promise.all([loadProducts(), loadMovements()]);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo registrar el movimiento."
+      );
+    } finally {
+      setSavingMovement(false);
+    }
+  }
+
   const activeProducts = products.filter((product) => product.active);
   const inactiveProducts = products.filter((product) => !product.active);
 
@@ -627,6 +796,38 @@ export default function Admin() {
   const inactiveCategories = categories.filter(
     (category) => category.active !== 1
   );
+
+  const filteredMovements = movements.filter((movement) => {
+    const matchesType =
+      movementFilter === "all" ||
+      movement.movement_type === movementFilter;
+
+    const matchesProduct =
+      productFilter === "all" ||
+      String(movement.product_id) === productFilter;
+
+    return matchesType && matchesProduct;
+  });
+
+  function formatMovementDate(dateValue: string) {
+    const date = new Date(dateValue.replace(" ", "T"));
+
+    if (Number.isNaN(date.getTime())) return dateValue;
+
+    return date.toLocaleString("es", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function movementProductName(movement: Movement) {
+    return movement.product_name ??
+      products.find((product) => product.id === movement.product_id)?.name ??
+      `Producto #${movement.product_id}`;
+  }
 
   if (loading) {
     return (
@@ -806,7 +1007,6 @@ export default function Admin() {
           </div>
         ))}
       </section>
-
       {/* GESTIÓN DE CATEGORÍAS */}
 
       <section style={{
@@ -821,14 +1021,15 @@ export default function Admin() {
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "12px"
+          gap: "12px",
+          marginBottom: "18px"
         }}>
           <div>
-            <h2 style={{ margin: "0 0 5px" }}>
+            <h2 style={{ margin: "0 0 5px", color: "#166534" }}>
               Gestión de categorías
             </h2>
-            <p style={{ color: "#6b7280", margin: 0 }}>
-              Crea, modifica y administra las categorías de tu tienda.
+            <p style={{ margin: 0, color: "#6b7280", fontSize: "14px" }}>
+              Crea, edita y administra las categorías de la tienda.
             </p>
           </div>
 
@@ -837,7 +1038,7 @@ export default function Admin() {
             onClick={startNewCategory}
             style={primaryButton}
           >
-            + Nueva categoría
+            Nueva categoría
           </button>
         </div>
 
@@ -845,37 +1046,37 @@ export default function Admin() {
           <form
             onSubmit={saveCategory}
             style={{
-              background: "#f0fdf4",
-              border: "1px solid #bbf7d0",
+              background: "#f9fafb",
+              padding: "16px",
               borderRadius: "10px",
-              padding: "18px",
-              marginTop: "20px"
+              marginBottom: "18px"
             }}
           >
-            <h3 style={{ marginTop: 0, color: "#166534" }}>
-              {editingCategoryId === null
-                ? "Crear categoría"
-                : "Editar categoría"}
+            <h3 style={{ marginTop: 0 }}>
+              {editingCategoryId !== null
+                ? "Editar categoría"
+                : "Crear categoría"}
             </h3>
 
             <label style={labelStyle}>
-              Nombre de la categoría *
+              Nombre de la categoría
               <input
+                type="text"
                 value={categoryForm.name}
                 onChange={(event) =>
                   setCategoryForm({ name: event.target.value })
                 }
+                placeholder="Ej. Alimentos"
                 maxLength={100}
                 required
                 style={inputStyle}
-                placeholder="Ej. Productos para mascotas"
               />
             </label>
 
             <div style={{
               display: "flex",
-              flexWrap: "wrap",
-              gap: "10px"
+              gap: "10px",
+              flexWrap: "wrap"
             }}>
               <button
                 type="submit"
@@ -885,11 +1086,7 @@ export default function Admin() {
                   opacity: savingCategory ? 0.7 : 1
                 }}
               >
-                {savingCategory
-                  ? "Guardando..."
-                  : editingCategoryId === null
-                    ? "Crear categoría"
-                    : "Guardar cambios"}
+                {savingCategory ? "Guardando..." : "Guardar categoría"}
               </button>
 
               <button
@@ -897,7 +1094,7 @@ export default function Admin() {
                 onClick={cancelCategoryForm}
                 style={{
                   ...primaryButton,
-                  background: "#64748b"
+                  background: "#6b7280"
                 }}
               >
                 Cancelar
@@ -908,109 +1105,548 @@ export default function Admin() {
 
         <div style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-          gap: "12px",
-          marginTop: "20px"
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: "12px"
         }}>
-          {categories.length === 0 ? (
-            <p style={{ color: "#6b7280" }}>
-              No hay categorías registradas.
-            </p>
-          ) : (
-            categories.map((category) => {
-              const isActive = category.active === 1;
+          {categories.map((category) => {
+            const isActive = category.active === 1;
 
-              return (
-                <article
-                  key={category.id}
-                  style={{
-                    border: "1px solid #e5e7eb",
-                    borderRadius: "10px",
-                    padding: "15px",
-                    opacity: isActive ? 1 : 0.7
-                  }}
-                >
-                  <div style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "8px"
-                  }}>
-                    <h3 style={{
-                      margin: 0,
-                      fontSize: "16px"
-                    }}>
-                      {category.name}
-                    </h3>
+            return (
+              <div
+                key={category.id}
+                style={{
+                  border: "1px solid #e5e7eb",
+                  borderRadius: "10px",
+                  padding: "14px",
+                  background: isActive ? "#ffffff" : "#f9fafb"
+                }}
+              >
+                <div style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  alignItems: "center"
+                }}>
+                  <strong>{category.name}</strong>
 
-                    <span style={{
-                      fontSize: "11px",
-                      padding: "5px 8px",
-                      borderRadius: "20px",
-                      background: isActive ? "#dcfce7" : "#fee2e2",
-                      color: isActive ? "#166534" : "#991b1b"
-                    }}>
-                      {isActive ? "Activa" : "Inactiva"}
-                    </span>
-                  </div>
-
-                  <p style={{
-                    fontSize: "13px",
-                    color: "#6b7280",
-                    margin: "10px 0"
-                  }}>
-                    Productos asociados: {category.product_count ?? 0}
-                  </p>
-
-                  <p style={{
+                  <span style={{
                     fontSize: "12px",
-                    color: "#9ca3af",
-                    margin: "0 0 12px"
+                    color: isActive ? "#15803d" : "#dc2626",
+                    fontWeight: 600
                   }}>
-                    Identificador: {category.slug}
-                  </p>
+                    {isActive ? "Activa" : "Inactiva"}
+                  </span>
+                </div>
 
-                  <div style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "8px"
-                  }}>
-                    <button
-                      type="button"
-                      onClick={() => startEditingCategory(category)}
-                      style={{
-                        ...primaryButton,
-                        flex: 1
-                      }}
-                    >
-                      Editar
-                    </button>
+                <p style={{
+                  fontSize: "12px",
+                  color: "#6b7280",
+                  margin: "8px 0 12px"
+                }}>
+                  ID: {category.id}
+                </p>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleCategory(category)}
-                      style={{
-                        ...primaryButton,
-                        flex: 1,
-                        background: isActive ? "#dc2626" : "#2563eb"
-                      }}
-                    >
-                      {isActive ? "Desactivar" : "Activar"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })
-          )}
+                <div style={{
+                  display: "flex",
+                  gap: "8px",
+                  flexWrap: "wrap"
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => startEditingCategory(category)}
+                    style={{
+                      ...primaryButton,
+                      padding: "8px 12px",
+                      background: "#2563eb",
+                      fontSize: "13px"
+                    }}
+                  >
+                    Editar
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleCategory(category)}
+                    style={{
+                      ...primaryButton,
+                      padding: "8px 12px",
+                      background: isActive ? "#dc2626" : "#15803d",
+                      fontSize: "13px"
+                    }}
+                  >
+                    {isActive ? "Desactivar" : "Activar"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
+
+        {categories.length === 0 && (
+          <p style={{ color: "#6b7280" }}>
+            Todavía no hay categorías registradas.
+          </p>
+        )}
+      </section>
+
+      {/* GESTIÓN DE INVENTARIO */}
+
+      <section style={{
+        background: "#ffffff",
+        border: "1px solid #e5e7eb",
+        borderRadius: "12px",
+        padding: "20px",
+        marginBottom: "24px"
+      }}>
+        <h2 style={{
+          color: "#166534",
+          marginTop: 0
+        }}>
+          Gestión de inventario
+        </h2>
 
         <p style={{
           color: "#6b7280",
-          fontSize: "13px",
-          marginBottom: 0
+          fontSize: "14px"
         }}>
-          Categorías activas: {activeCategories.length} ·
-          Categorías inactivas: {inactiveCategories.length}
+          Registra entradas, salidas, ventas, devoluciones y ajustes de existencias.
+        </p>
+
+        <form onSubmit={saveMovement}>
+          <label style={labelStyle}>
+            Producto
+            <select
+              value={movementForm.productId}
+              onChange={(event) =>
+                setMovementForm((current) => ({
+                  ...current,
+                  productId: event.target.value
+                }))
+              }
+              required
+              style={inputStyle}
+            >
+              <option value="">Selecciona un producto</option>
+
+              {activeProducts.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name} — Stock actual: {product.stock}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={labelStyle}>
+            Tipo de movimiento
+            <select
+              value={movementForm.movementType}
+              onChange={(event) =>
+                setMovementForm((current) => ({
+                  ...current,
+                  movementType: event.target.value as MovementType
+                }))
+              }
+              style={inputStyle}
+            >
+              {Object.entries(movementLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {movementForm.movementType === "adjustment" && (
+            <label style={labelStyle}>
+              Dirección del ajuste
+              <select
+                value={movementForm.adjustmentDirection}
+                onChange={(event) =>
+                  setMovementForm((current) => ({
+                    ...current,
+                    adjustmentDirection: event.target.value as
+                      "increase" | "decrease"
+                  }))
+                }
+                style={inputStyle}
+              >
+                <option value="increase">Aumentar existencias</option>
+                <option value="decrease">Disminuir existencias</option>
+              </select>
+            </label>
+          )}
+
+          <label style={labelStyle}>
+            Cantidad
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={movementForm.quantity}
+              onChange={(event) =>
+                setMovementForm((current) => ({
+                  ...current,
+                  quantity: event.target.value
+                }))
+              }
+              required
+              style={inputStyle}
+            />
+          </label>
+
+          <label style={labelStyle}>
+            Nota o descripción (opcional)
+            <textarea
+              value={movementForm.note}
+              onChange={(event) =>
+                setMovementForm((current) => ({
+                  ...current,
+                  note: event.target.value
+                }))
+              }
+              placeholder="Ej. Compra de mercancía al proveedor"
+              rows={3}
+              style={{
+                ...inputStyle,
+                resize: "vertical"
+              }}
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={savingMovement || activeProducts.length === 0}
+            style={{
+              ...primaryButton,
+              opacity: savingMovement || activeProducts.length === 0
+                ? 0.6
+                : 1
+            }}
+          >
+            {savingMovement
+              ? "Registrando movimiento..."
+              : "Registrar movimiento"}
+          </button>
+
+          {activeProducts.length === 0 && (
+            <p style={{ color: "#dc2626", fontSize: "13px" }}>
+              Necesitas tener productos activos para registrar movimientos.
+            </p>
+          )}
+        </form>
+      </section>
+
+      {/* ESTADO ACTUAL DEL INVENTARIO */}
+
+      <section style={{
+        background: "#ffffff",
+        border: "1px solid #e5e7eb",
+        borderRadius: "12px",
+        padding: "20px",
+        marginBottom: "24px"
+      }}>
+        <div style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+          marginBottom: "16px"
+        }}>
+          <h2 style={{
+            color: "#166534",
+            margin: 0
+          }}>
+            Estado actual del inventario
+          </h2>
+
+          <button
+            type="button"
+            onClick={loadProducts}
+            disabled={loadingProducts}
+            style={{
+              ...primaryButton,
+              background: "#2563eb"
+            }}
+          >
+            {loadingProducts ? "Actualizando..." : "Actualizar"}
+          </button>
+        </div>
+
+        {loadingProducts ? (
+          <p>Cargando inventario...</p>
+        ) : (
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+            gap: "12px"
+          }}>
+            {activeProducts.map((product) => {
+              const isLow = product.stock <= product.minimumStock;
+
+              return (
+                <div
+                  key={product.id}
+                  style={{
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "10px",
+                    padding: "14px",
+                    background: isLow ? "#fff7ed" : "#f9fafb"
+                  }}
+                >
+                  <strong>{product.name}</strong>
+
+                  <p style={{
+                    margin: "8px 0",
+                    color: "#6b7280",
+                    fontSize: "13px"
+                  }}>
+                    Stock mínimo: {product.minimumStock}
+                  </p>
+
+                  <p style={{
+                    margin: "4px 0",
+                    fontSize: "22px",
+                    fontWeight: 700,
+                    color: isLow ? "#dc2626" : "#15803d"
+                  }}>
+                    {product.stock} unidades
+                  </p>
+
+                  <span style={{
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    color: isLow ? "#c2410c" : "#15803d"
+                  }}>
+                    {isLow ? "Stock bajo" : "Existencias suficientes"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeProducts.length === 0 && !loadingProducts && (
+          <p style={{ color: "#6b7280" }}>
+            No hay productos activos en el inventario.
+          </p>
+        )}
+      </section>
+
+      {/* HISTORIAL DE MOVIMIENTOS */}
+
+      <section style={{
+        background: "#ffffff",
+        border: "1px solid #e5e7eb",
+        borderRadius: "12px",
+        padding: "20px",
+        marginBottom: "24px"
+      }}>
+        <div style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "12px",
+          marginBottom: "16px"
+        }}>
+          <div>
+            <h2 style={{
+              color: "#166534",
+              margin: "0 0 5px"
+            }}>
+              Historial de movimientos
+            </h2>
+
+            <p style={{
+              color: "#6b7280",
+              fontSize: "13px",
+              margin: 0
+            }}>
+              Consulta los cambios realizados en las existencias.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadMovements}
+            disabled={loadingMovements}
+            style={{
+              ...primaryButton,
+              background: "#2563eb"
+            }}
+          >
+            {loadingMovements ? "Cargando..." : "Actualizar historial"}
+          </button>
+        </div>
+
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+          gap: "12px",
+          marginBottom: "18px"
+        }}>
+          <label style={labelStyle}>
+            Filtrar por movimiento
+            <select
+              value={movementFilter}
+              onChange={(event) => setMovementFilter(event.target.value)}
+              style={inputStyle}
+            >
+              <option value="all">Todos los movimientos</option>
+
+              {Object.entries(movementLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={labelStyle}>
+            Filtrar por producto
+            <select
+              value={productFilter}
+              onChange={(event) => setProductFilter(event.target.value)}
+              style={inputStyle}
+            >
+              <option value="all">Todos los productos</option>
+
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {loadingMovements ? (
+          <p>Cargando historial...</p>
+        ) : filteredMovements.length === 0 ? (
+          <p style={{
+            color: "#6b7280",
+            background: "#f9fafb",
+            padding: "16px",
+            borderRadius: "8px"
+          }}>
+            No hay movimientos que coincidan con los filtros seleccionados.
+          </p>
+        ) : (
+          <div style={{
+            overflowX: "auto",
+            width: "100%"
+          }}>
+            <table style={{
+              width: "100%",
+              minWidth: "650px",
+              borderCollapse: "collapse",
+              fontSize: "13px"
+            }}>
+              <thead>
+                <tr style={{
+                  background: "#f3f4f6",
+                  textAlign: "left"
+                }}>
+                  {[
+                    "Fecha",
+                    "Producto",
+                    "Movimiento",
+                    "Cantidad",
+                    "Stock anterior",
+                    "Stock nuevo",
+                    "Responsable",
+                    "Nota"
+                  ].map((heading) => (
+                    <th
+                      key={heading}
+                      style={{
+                        padding: "12px 10px",
+                        borderBottom: "1px solid #e5e7eb",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      {heading}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredMovements.map((movement) => (
+                  <tr key={movement.id}>
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb",
+                      whiteSpace: "nowrap"
+                    }}>
+                      {formatMovementDate(movement.created_at)}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movementProductName(movement)}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movementLabels[movement.movement_type] ??
+                        movement.movement_type}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movement.quantity}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movement.previous_stock}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb",
+                      fontWeight: 700
+                    }}>
+                      {movement.new_stock}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movement.performed_by ?? "—"}
+                    </td>
+
+                    <td style={{
+                      padding: "12px 10px",
+                      borderBottom: "1px solid #e5e7eb"
+                    }}>
+                      {movement.note ?? movement.notes ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <p style={{
+          color: "#6b7280",
+          fontSize: "12px",
+          marginTop: "14px"
+        }}>
+          Mostrando hasta 100 movimientos recientes. Los filtros se aplican
+          sobre los movimientos cargados.
         </p>
       </section>
 
@@ -1028,67 +1664,57 @@ export default function Admin() {
           justifyContent: "space-between",
           alignItems: "center",
           flexWrap: "wrap",
-          gap: "12px"
+          gap: "12px",
+          marginBottom: "18px"
         }}>
           <div>
-            <h2 style={{ margin: "0 0 5px" }}>
+            <h2 style={{
+              color: "#166534",
+              margin: "0 0 5px"
+            }}>
               Gestión de productos
             </h2>
-            <p style={{ color: "#6b7280", margin: 0 }}>
-              Administra el catálogo de tu tienda.
+
+            <p style={{
+              color: "#6b7280",
+              fontSize: "14px",
+              margin: 0
+            }}>
+              Administra los productos, precios, costes y existencias.
             </p>
           </div>
 
-          <div style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "8px"
-          }}>
-            <button
-              type="button"
-              onClick={loadProducts}
-              disabled={loadingProducts}
-              style={{
-                ...primaryButton,
-                background: "#475569"
-              }}
-            >
-              {loadingProducts ? "Actualizando..." : "Actualizar"}
-            </button>
-
-            <button
-              type="button"
-              onClick={startNewProduct}
-              style={primaryButton}
-            >
-              + Nuevo producto
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={startNewProduct}
+            style={primaryButton}
+          >
+            Nuevo producto
+          </button>
         </div>
-      </section>
 
-      {showForm && (
-        <section style={{
-          background: "#ffffff",
-          border: "1px solid #bbf7d0",
-          borderRadius: "12px",
-          padding: "22px",
-          marginBottom: "24px"
-        }}>
-          <h2 style={{ marginTop: 0, color: "#166534" }}>
-            {editingId === null ? "Crear producto" : "Editar producto"}
-          </h2>
+        {showForm && (
+          <form
+            onSubmit={saveProduct}
+            style={{
+              background: "#f9fafb",
+              padding: "18px",
+              borderRadius: "10px",
+              marginBottom: "22px"
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>
+              {editingId !== null ? "Editar producto" : "Crear producto"}
+            </h3>
 
-          <form onSubmit={saveProduct}>
             <label style={labelStyle}>
-              Nombre del producto *
+              Nombre del producto
               <input
+                type="text"
                 value={form.name}
                 onChange={(event) => updateForm("name", event.target.value)}
-                maxLength={150}
                 required
                 style={inputStyle}
-                placeholder="Ej. Arroz"
               />
             </label>
 
@@ -1100,18 +1726,20 @@ export default function Admin() {
                   updateForm("description", event.target.value)
                 }
                 rows={3}
-                style={inputStyle}
-                placeholder="Descripción del producto"
+                style={{
+                  ...inputStyle,
+                  resize: "vertical"
+                }}
               />
             </label>
 
             <div style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              gap: "14px"
+              gap: "12px"
             }}>
               <label style={labelStyle}>
-                Precio de venta *
+                Precio de venta
                 <input
                   type="number"
                   min="0"
@@ -1120,7 +1748,6 @@ export default function Admin() {
                   onChange={(event) => updateForm("price", event.target.value)}
                   required
                   style={inputStyle}
-                  placeholder="0.00"
                 />
               </label>
 
@@ -1132,13 +1759,13 @@ export default function Admin() {
                   step="0.01"
                   value={form.cost}
                   onChange={(event) => updateForm("cost", event.target.value)}
+                  required
                   style={inputStyle}
-                  placeholder="0.00"
                 />
               </label>
 
               <label style={labelStyle}>
-                Existencias *
+                Existencias
                 <input
                   type="number"
                   min="0"
@@ -1160,6 +1787,7 @@ export default function Admin() {
                   onChange={(event) =>
                     updateForm("minimumStock", event.target.value)
                   }
+                  required
                   style={inputStyle}
                 />
               </label>
@@ -1175,6 +1803,7 @@ export default function Admin() {
                 style={inputStyle}
               >
                 <option value="">Sin categoría</option>
+
                 {activeCategories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -1184,51 +1813,78 @@ export default function Admin() {
             </label>
 
             <label style={labelStyle}>
-              Dirección de la imagen
+              Dirección de la imagen del producto
               <input
                 type="url"
                 value={form.imageUrl}
                 onChange={(event) =>
                   updateForm("imageUrl", event.target.value)
                 }
-                style={inputStyle}
                 placeholder="https://..."
+                style={inputStyle}
               />
+            </label>
+
+            {form.imageUrl.trim() && (
+              <div style={{ marginBottom: "16px" }}>
+                <p style={{
+                  fontSize: "13px",
+                  color: "#6b7280"
+                }}>
+                  Vista previa:
+                </p>
+
+                <img
+                  src={form.imageUrl}
+                  alt="Vista previa del producto"
+                  style={{
+                    width: "120px",
+                    height: "120px",
+                    objectFit: "contain",
+                    borderRadius: "8px",
+                    background: "#ffffff",
+                    border: "1px solid #e5e7eb"
+                  }}
+                />
+              </div>
+            )}
+
+            <label style={{
+              ...labelStyle,
+              display: "flex",
+              alignItems: "center",
+              gap: "10px"
+            }}>
+              <input
+                type="checkbox"
+                checked={form.featured}
+                onChange={(event) =>
+                  updateForm("featured", event.target.checked)
+                }
+              />
+              Producto destacado
+            </label>
+
+            <label style={{
+              ...labelStyle,
+              display: "flex",
+              alignItems: "center",
+              gap: "10px"
+            }}>
+              <input
+                type="checkbox"
+                checked={form.active}
+                onChange={(event) =>
+                  updateForm("active", event.target.checked)
+                }
+              />
+              Producto activo
             </label>
 
             <div style={{
               display: "flex",
-              flexWrap: "wrap",
-              gap: "22px",
-              margin: "18px 0"
-            }}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={form.featured}
-                  onChange={(event) =>
-                    updateForm("featured", event.target.checked)
-                  }
-                />{" "}
-                Producto destacado
-              </label>
-
-              <label>
-                <input
-                  type="checkbox"
-                  checked={form.active}
-                  onChange={(event) =>
-                    updateForm("active", event.target.checked)
-                  }
-                />{" "}
-                Producto activo
-              </label>
-            </div>
-
-            <div style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "10px"
+              gap: "10px",
+              flexWrap: "wrap"
             }}>
               <button
                 type="submit"
@@ -1246,162 +1902,142 @@ export default function Admin() {
                 onClick={cancelForm}
                 style={{
                   ...primaryButton,
-                  background: "#64748b"
+                  background: "#6b7280"
                 }}
               >
                 Cancelar
               </button>
             </div>
           </form>
-        </section>
-      )}
-
-      <section>
-        <h2>Productos registrados</h2>
+        )}
 
         {loadingProducts ? (
-          <p>Consultando productos...</p>
+          <p>Cargando productos...</p>
         ) : products.length === 0 ? (
           <p style={{ color: "#6b7280" }}>
-            No hay productos registrados.
+            Todavía no hay productos registrados.
           </p>
         ) : (
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-            gap: "16px"
+            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+            gap: "14px"
           }}>
             {products.map((product) => (
-              <article key={product.id} style={{
-                background: "#ffffff",
-                border: "1px solid #e5e7eb",
-                borderRadius: "12px",
-                overflow: "hidden",
-                opacity: product.active ? 1 : 0.65
-              }}>
+              <article
+                key={product.id}
+                style={{
+                  border: "1px solid #e5e7eb",
+                  borderRadius: "12px",
+                  padding: "14px",
+                  background: "#ffffff",
+                  opacity: product.active ? 1 : 0.65
+                }}
+              >
                 {product.imageUrl ? (
                   <img
                     src={product.imageUrl}
                     alt={product.name}
                     style={{
                       width: "100%",
-                      height: "170px",
-                      objectFit: "cover",
-                      background: "#f3f4f6"
+                      height: "150px",
+                      objectFit: "contain",
+                      background: "#f9fafb",
+                      borderRadius: "8px",
+                      marginBottom: "12px"
                     }}
                   />
                 ) : (
                   <div style={{
-                    height: "110px",
+                    height: "150px",
+                    background: "#f3f4f6",
+                    borderRadius: "8px",
                     display: "flex",
-                    alignItems: "center",
                     justifyContent: "center",
-                    background: "#f0fdf4",
-                    color: "#166534",
-                    fontSize: "40px"
+                    alignItems: "center",
+                    color: "#9ca3af",
+                    marginBottom: "12px"
                   }}>
-                    🛒
+                    Sin imagen
                   </div>
                 )}
 
-                <div style={{ padding: "16px" }}>
-                  <div style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: "8px",
-                    alignItems: "flex-start"
-                  }}>
-                    <h3 style={{ margin: "0 0 8px" }}>
-                      {product.name}
-                    </h3>
+                <h3 style={{
+                  margin: "0 0 8px",
+                  color: "#166534"
+                }}>
+                  {product.name}
+                </h3>
 
-                    <span style={{
-                      fontSize: "11px",
-                      padding: "4px 7px",
-                      borderRadius: "20px",
-                      background: product.active ? "#dcfce7" : "#fee2e2",
-                      color: product.active ? "#166534" : "#991b1b",
-                      whiteSpace: "nowrap"
-                    }}>
-                      {product.active ? "Activo" : "Inactivo"}
-                    </span>
-                  </div>
+                <p style={{
+                  color: "#6b7280",
+                  fontSize: "13px",
+                  margin: "0 0 8px"
+                }}>
+                  {product.category || "Sin categoría"}
+                </p>
 
-                  <p style={{
-                    color: "#6b7280",
-                    fontSize: "13px",
-                    margin: "0 0 10px"
-                  }}>
-                    {product.category}
-                  </p>
+                <p style={{
+                  fontSize: "13px",
+                  color: "#6b7280"
+                }}>
+                  {product.description || "Sin descripción"}
+                </p>
 
-                  <p style={{
-                    fontSize: "21px",
-                    fontWeight: 700,
-                    color: "#166534",
-                    margin: "0 0 10px"
-                  }}>
-                    ${product.price.toFixed(2)}
-                  </p>
+                <p style={{ margin: "6px 0" }}>
+                  Precio: <strong>${product.price.toFixed(2)}</strong>
+                </p>
 
-                  <p style={{ fontSize: "13px", margin: "5px 0" }}>
-                    Existencias: <strong>{product.stock}</strong>
-                  </p>
+                <p style={{ margin: "6px 0" }}>
+                  Coste: <strong>${product.cost.toFixed(2)}</strong>
+                </p>
 
-                  <p style={{ fontSize: "13px", margin: "5px 0" }}>
-                    Coste: ${product.cost.toFixed(2)}
-                  </p>
+                <p style={{ margin: "6px 0" }}>
+                  Existencias: <strong>{product.stock}</strong>
+                </p>
 
-                  {product.stock <= product.minimumStock && product.active && (
-                    <p style={{
-                      color: "#b45309",
-                      fontSize: "13px",
-                      fontWeight: 600
-                    }}>
-                      Atención: stock bajo
-                    </p>
-                  )}
+                <p style={{
+                  fontSize: "12px",
+                  color: product.active ? "#15803d" : "#dc2626",
+                  fontWeight: 600
+                }}>
+                  {product.active ? "Activo" : "Inactivo"}
+                  {product.featured ? " · Destacado" : ""}
+                </p>
 
-                  {product.featured && (
-                    <p style={{
-                      color: "#166534",
+                <div style={{
+                  display: "flex",
+                  gap: "8px",
+                  flexWrap: "wrap",
+                  marginTop: "12px"
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => startEditing(product)}
+                    style={{
+                      ...primaryButton,
+                      background: "#2563eb",
+                      padding: "9px 12px",
                       fontSize: "13px"
-                    }}>
-                      ★ Producto destacado
-                    </p>
-                  )}
+                    }}
+                  >
+                    Editar
+                  </button>
 
-                  <div style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "8px",
-                    marginTop: "15px"
-                  }}>
+                  {product.active && (
                     <button
                       type="button"
-                      onClick={() => startEditing(product)}
+                      onClick={() => deactivateProduct(product)}
                       style={{
                         ...primaryButton,
-                        flex: 1
+                        background: "#dc2626",
+                        padding: "9px 12px",
+                        fontSize: "13px"
                       }}
                     >
-                      Editar
+                      Desactivar
                     </button>
-
-                    {product.active && (
-                      <button
-                        type="button"
-                        onClick={() => deactivateProduct(product)}
-                        style={{
-                          ...primaryButton,
-                          background: "#dc2626",
-                          flex: 1
-                        }}
-                      >
-                        Desactivar
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               </article>
             ))}
