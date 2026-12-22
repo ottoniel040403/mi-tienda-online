@@ -5,7 +5,6 @@ import {
   Minus,
   Trash2,
   ArrowLeft,
-  Search,
   ShoppingBag
 } from "lucide-react";
 
@@ -28,10 +27,31 @@ interface Product {
   emoji: string;
 }
 
+interface ProductCatalogProps {
+  searchValue?: string;
+  onSearchValueChange?: (value: string) => void;
+  selectedCategoryValue?: string;
+  onSelectedCategoryChange?: (value: string) => void;
+}
+
+interface ApiProduct {
+  id: number;
+  name: string;
+  description?: string | null;
+  price?: number;
+  price_cents?: number;
+  category?: string | null;
+  stock?: number;
+  available_stock?: number;
+  imageUrl?: string | null;
+  image_url?: string | null;
+  featured?: boolean | number;
+}
+
 interface ApiResponse {
-  success: boolean;
-  total: number;
-  products: Omit<Product, "emoji">[];
+  success?: boolean;
+  total?: number;
+  products?: ApiProduct[];
   message?: string;
   error?: string;
 }
@@ -42,29 +62,15 @@ interface OrderApiResponse {
   error?: string;
   orderNumber?: string;
   order_number?: string;
+  orderId?: number | string;
+  order_id?: number | string;
+  id?: number | string;
   order?: {
     orderNumber?: string;
     order_number?: string;
-    id?: number;
+    id?: number | string;
   };
 }
-
-interface ProductCatalogProps {
-  searchValue?: string;
-  onSearchValueChange?: (value: string) => void;
-  selectedCategoryValue?: string;
-  onSelectedCategoryChange?: (value: string) => void;
-}
-
-const categories = [
-  "Todos",
-  "Alimentos",
-  "Bebidas",
-  "Aseo personal",
-  "Productos de limpieza",
-  "Productos para el hogar",
-  "Otros productos"
-];
 
 const formatPrice = (price: number) =>
   `$${price.toFixed(2)}`;
@@ -82,6 +88,29 @@ function getProductEmoji(category: string): string {
   return emojis[category] ?? "🛍️";
 }
 
+function normalizeProduct(product: ApiProduct): Product {
+  const price =
+    typeof product.price === "number"
+      ? product.price
+      : (product.price_cents ?? 0) / 100;
+
+  const category = product.category ?? "Otros productos";
+
+  return {
+    id: Number(product.id),
+    name: product.name,
+    description: product.description ?? "",
+    price,
+    category,
+    stock: Number(
+      product.stock ?? product.available_stock ?? 0
+    ),
+    imageUrl: product.imageUrl ?? product.image_url ?? null,
+    featured: Boolean(product.featured),
+    emoji: getProductEmoji(category)
+  };
+}
+
 export default function ProductCatalog({
   searchValue,
   onSearchValueChange,
@@ -93,11 +122,10 @@ export default function ProductCatalog({
   const [loadError, setLoadError] = useState("");
 
   const [cart, setCart] = useState<CheckoutItem[]>([]);
-
   const [localSelectedCategory, setLocalSelectedCategory] =
     useState("Todos");
-
   const [localSearch, setLocalSearch] = useState("");
+
   const [showCart, setShowCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
 
@@ -108,38 +136,33 @@ export default function ProductCatalog({
   const [checkoutError, setCheckoutError] = useState("");
   const [orderNumber, setOrderNumber] = useState("");
 
-  // Cargar productos desde Cloudflare D1.
   async function loadProducts() {
     try {
       setLoading(true);
       setLoadError("");
 
-      const response = await fetch("/api/products");
+      const response = await fetch("/api/products", {
+        method: "GET",
+        headers: {
+          Accept: "application/json"
+        }
+      });
 
-      if (!response.ok) {
+      const data: ApiResponse = await response.json();
+
+      if (!response.ok || data.success === false) {
         throw new Error(
+          data.error ||
+          data.message ||
           `Error del servidor: ${response.status}`
         );
       }
 
-      const data: ApiResponse = await response.json();
-
-      if (!data.success || !Array.isArray(data.products)) {
-        throw new Error(
-          data.error ||
-          data.message ||
-          "No se pudieron cargar los productos."
-        );
+      if (!Array.isArray(data.products)) {
+        throw new Error("El servidor no devolvió una lista de productos válida.");
       }
 
-      const loadedProducts: Product[] = data.products.map(
-        (product) => ({
-          ...product,
-          emoji: getProductEmoji(product.category)
-        })
-      );
-
-      setProducts(loadedProducts);
+      setProducts(data.products.map(normalizeProduct));
     } catch (error) {
       setLoadError(
         error instanceof Error
@@ -161,7 +184,6 @@ export default function ProductCatalog({
     selectedCategoryValue ?? localSelectedCategory;
 
   const isSearchControlled = searchValue !== undefined;
-
   const isCategoryControlled =
     selectedCategoryValue !== undefined;
 
@@ -281,7 +303,6 @@ export default function ProductCatalog({
     );
   }
 
-  // Enviar la reserva al backend y guardarla en Cloudflare D1.
   async function handleReserve(data: CustomerReservation) {
     if (submittingOrder) return;
 
@@ -312,7 +333,8 @@ export default function ProductCatalog({
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          Accept: "application/json"
         },
         credentials: "same-origin",
         body: JSON.stringify(orderPayload)
@@ -324,7 +346,7 @@ export default function ProductCatalog({
         result = await response.json();
       } catch {
         throw new Error(
-          "El servidor no devolvió una respuesta válida. Inténtalo nuevamente."
+          "El servidor no devolvió una respuesta válida."
         );
       }
 
@@ -337,25 +359,29 @@ export default function ProductCatalog({
       }
 
       const generatedOrderNumber =
-        result.orderNumber ||
-        result.order_number ||
-        result.order?.orderNumber ||
-        result.order?.order_number ||
-        (result.order?.id
-          ? String(result.order.id)
-          : "");
+        result.orderNumber ??
+        result.order_number ??
+        result.order?.orderNumber ??
+        result.order?.order_number ??
+        result.orderId ??
+        result.order_id ??
+        result.order?.id ??
+        result.id ??
+        "";
 
       if (!generatedOrderNumber) {
         throw new Error(
-          "El pedido recibió respuesta del servidor, pero no llegó su número de identificación. Comprueba los pedidos antes de volver a intentarlo."
+          "El servidor respondió, pero no devolvió el número del pedido. No vuelvas a enviarlo hasta comprobar si quedó registrado."
         );
       }
 
-      setOrderNumber(generatedOrderNumber);
-      setReservation(data);
+      setOrderNumber(String(generatedOrderNumber));
+      setReservation({
+        ...data,
+        items: [...cart]
+      });
       setShowCheckout(false);
       setShowCart(false);
-
     } catch (error) {
       setCheckoutError(
         error instanceof Error
@@ -367,7 +393,6 @@ export default function ProductCatalog({
     }
   }
 
-  // Pantalla de confirmación después de guardar el pedido.
   if (reservation) {
     return (
       <ReservationConfirmation
@@ -377,6 +402,7 @@ export default function ProductCatalog({
           setReservation(null);
           setOrderNumber("");
           setCart([]);
+          void loadProducts();
         }}
         onEdit={() => {
           setReservation(null);
@@ -512,8 +538,6 @@ export default function ProductCatalog({
             marginBottom: "20px"
           }}
         >
-          <Search size={19} color="#718074" />
-
           <input
             type="search"
             value={search}
@@ -542,7 +566,15 @@ export default function ProductCatalog({
             marginBottom: "15px"
           }}
         >
-          {categories.map((category) => (
+          {[
+            "Todos",
+            "Alimentos",
+            "Bebidas",
+            "Aseo personal",
+            "Productos de limpieza",
+            "Productos para el hogar",
+            "Otros productos"
+          ].map((category) => (
             <button
               key={category}
               type="button"
@@ -711,7 +743,7 @@ export default function ProductCatalog({
                 <button
                   type="button"
                   onClick={() => addToCart(product)}
-                  disabled={product.stock === 0}
+                  disabled={product.stock <= 0}
                   style={{
                     width: "100%",
                     display: "flex",
@@ -724,12 +756,12 @@ export default function ProductCatalog({
                     background: "#245c3b",
                     color: "white",
                     fontWeight: 700,
-                    cursor: "pointer",
-                    opacity: product.stock === 0 ? 0.5 : 1
+                    cursor: product.stock <= 0 ? "not-allowed" : "pointer",
+                    opacity: product.stock <= 0 ? 0.5 : 1
                   }}
                 >
                   <Plus size={17} />
-                  {product.stock === 0 ? "Agotado" : "Añadir"}
+                  {product.stock <= 0 ? "Agotado" : "Añadir"}
                 </button>
               </article>
             ))}
