@@ -5,7 +5,6 @@ import {
   User,
   CalendarDays,
   Banknote,
-  MessageCircle,
   ShoppingBag
 } from "lucide-react";
 
@@ -38,8 +37,6 @@ interface CheckoutProps {
   onReserve: (reservation: CustomerReservation) => void;
 }
 
-// Genera la fecha utilizando el calendario local,
-// evitando errores de conversión UTC.
 function formatLocalDate(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -48,9 +45,6 @@ function formatLocalDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-// Antes de las 4:00 p. m., entrega el mismo día.
-// Desde las 4:00 p. m., entrega al día siguiente.
-// Los domingos se trasladan al lunes.
 function calculateDeliveryDate(): string {
   const now = new Date();
   const delivery = new Date(now);
@@ -92,7 +86,8 @@ export default function Checkout({
   const [municipality, setMunicipality] = useState("");
   const [references, setReferences] = useState("");
   const [instructions, setInstructions] = useState("");
-  const [contactPreference, setContactPreference] = useState("WhatsApp");
+  const [contactPreference, setContactPreference] =
+    useState("WhatsApp");
 
   const [formError, setFormError] = useState("");
 
@@ -118,7 +113,9 @@ export default function Checkout({
       return;
     }
 
-    if (phone.trim().length < 7) {
+    const phoneDigits = phone.replace(/\D/g, "");
+
+    if (phoneDigits.length < 7) {
       setFormError("Introduce un número de teléfono válido.");
       return;
     }
@@ -134,7 +131,7 @@ export default function Checkout({
       contactPreference,
       deliveryDate,
       paymentMethod: "Efectivo al recibir",
-      items,
+      items: [...items],
       subtotal
     };
 
@@ -256,7 +253,7 @@ export default function Checkout({
               <input
                 style={inputStyle}
                 value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                onChange={(event) => setFirstName(event.target.value)}
                 placeholder="Tu nombre"
                 required
                 maxLength={100}
@@ -269,7 +266,7 @@ export default function Checkout({
               <input
                 style={inputStyle}
                 value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
+                onChange={(event) => setLastName(event.target.value)}
                 placeholder="Tus apellidos"
                 required
                 maxLength={100}
@@ -283,7 +280,7 @@ export default function Checkout({
                 style={inputStyle}
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(event) => setPhone(event.target.value)}
                 placeholder="Número de contacto"
                 required
                 maxLength={30}
@@ -296,7 +293,9 @@ export default function Checkout({
               <select
                 style={inputStyle}
                 value={contactPreference}
-                onChange={(e) => setContactPreference(e.target.value)}
+                onChange={(event) =>
+                  setContactPreference(event.target.value)
+                }
               >
                 <option value="WhatsApp">WhatsApp</option>
                 <option value="Llamada telefónica">
@@ -324,13 +323,11 @@ export default function Checkout({
 
           <div style={{ display: "grid", gap: "16px" }}>
             <div>
-              <label style={labelStyle}>
-                Dirección completa *
-              </label>
+              <label style={labelStyle}>Dirección completa *</label>
               <input
                 style={inputStyle}
                 value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                onChange={(event) => setAddress(event.target.value)}
                 placeholder="Calle, número, edificio o casa"
                 required
                 maxLength={500}
@@ -345,7 +342,9 @@ export default function Checkout({
               <input
                 style={inputStyle}
                 value={municipality}
-                onChange={(e) => setMunicipality(e.target.value)}
+                onChange={(event) =>
+                  setMunicipality(event.target.value)
+                }
                 placeholder="Indica tu municipio"
                 required
                 maxLength={150}
@@ -353,9 +352,7 @@ export default function Checkout({
             </div>
 
             <div>
-              <label style={labelStyle}>
-                Puntos de referencia
-              </label>
+              <label style={labelStyle}>Puntos de referencia</label>
               <textarea
                 style={{
                   ...inputStyle,
@@ -363,7 +360,7 @@ export default function Checkout({
                   resize: "vertical"
                 }}
                 value={references}
-                onChange={(e) => setReferences(e.target.value)}
+                onChange={(event) => setReferences(event.target.value)}
                 placeholder="Ejemplo: casa frente al parque..."
                 maxLength={1000}
               />
@@ -380,7 +377,9 @@ export default function Checkout({
                   resize: "vertical"
                 }}
                 value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
+                onChange={(event) =>
+                  setInstructions(event.target.value)
+                }
                 placeholder="Indicaciones adicionales..."
                 maxLength={1000}
               />
@@ -530,14 +529,7 @@ export default function Checkout({
             cursor: items.length > 0 ? "pointer" : "not-allowed"
           }}
         >
-          <MessageCircle
-            size={19}
-            style={{
-              verticalAlign: "middle",
-              marginRight: "8px"
-            }}
-          />
-          Continuar con mi reserva
+          Confirmar y registrar mi reserva
         </button>
 
         <p
