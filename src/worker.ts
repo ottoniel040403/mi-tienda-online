@@ -2536,3 +2536,19 @@ export default {
           }
         );
       }
+      } catch (error) {
+      console.error("Error general del Worker:", error);
+
+      return new Response(
+        JSON.stringify({
+          success: false,
+          message: "Ocurrió un error interno en el servidor."
+        }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
+    }
+  }
+};
