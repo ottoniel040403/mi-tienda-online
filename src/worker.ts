@@ -2536,7 +2536,706 @@ export default {
           }
         );
       }
-      } catch (error) {
+      // LISTAR PRODUCTOS PÚBLICOS
+
+      if (
+        pathname === "/api/products" &&
+        method === "GET"
+      ) {
+        const products = await listProducts(env, false);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            products
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // LISTAR PRODUCTOS EN ADMINISTRACIÓN
+
+      if (
+        pathname === "/api/admin/products" &&
+        method === "GET"
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const products = await listProducts(env, true);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            products
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // CREAR PRODUCTO
+
+      if (
+        pathname === "/api/admin/products" &&
+        method === "POST"
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const body = await request.json() as ProductInput;
+        const input = readProductInput(body);
+
+        if (!input) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "Los datos del producto no son válidos."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        if (
+          input.categoryId !== null &&
+          !(await categoryExists(env, input.categoryId))
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "La categoría seleccionada no existe."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const openingStock = input.stock;
+        const openingCost = input.costCents;
+
+        try {
+          const openingLotNumber =
+            `APERTURA-${crypto.randomUUID()}`;
+
+          const insertProduct = await env.DB.prepare(`
+            INSERT INTO products (
+              name,
+              description,
+              price_cents,
+              cost_cents,
+              category_id,
+              stock,
+              minimum_stock,
+              image_url,
+              featured,
+              active
+            )
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+          `)
+            .bind(
+              input.name,
+              input.description,
+              input.priceCents,
+              openingCost,
+              input.categoryId,
+              input.minimumStock,
+              input.imageUrl,
+              input.featured ? 1 : 0,
+              input.active ? 1 : 0
+            )
+            .run();
+
+          if (insertProduct.meta.changes !== 1) {
+            return new Response(
+              JSON.stringify({
+                success: false,
+                message: "No se pudo crear el producto."
+              }),
+              {
+                status: 500,
+                headers: { "Content-Type": "application/json" }
+              }
+            );
+          }
+
+          const productId = Number(insertProduct.meta.last_row_id);
+
+          if (
+            !Number.isSafeInteger(productId) ||
+            productId <= 0
+          ) {
+            return new Response(
+              JSON.stringify({
+                success: false,
+                message: "No se pudo identificar el producto creado."
+              }),
+              {
+                status: 500,
+                headers: { "Content-Type": "application/json" }
+              }
+            );
+          }
+
+          if (openingStock > 0) {
+            const previousStock = 0;
+            const newStock = openingStock;
+
+            await env.DB.batch([
+              env.DB.prepare(`
+                INSERT INTO inventory_lots (
+                  product_id,
+                  supplier_id,
+                  lot_number,
+                  expiration_date,
+                  initial_quantity,
+                  available_quantity,
+                  unit_cost_cents,
+                  status,
+                  is_opening,
+                  notes
+                )
+                VALUES (?, NULL, ?, NULL, ?, ?, ?, 'active', 1, ?)
+              `).bind(
+                productId,
+                openingLotNumber,
+                openingStock,
+                openingStock,
+                openingCost,
+                "Inventario inicial del producto."
+              ),
+
+              env.DB.prepare(`
+                UPDATE products
+                SET stock = ?
+                WHERE id = ?
+                  AND stock = 0
+              `).bind(
+                newStock,
+                productId
+              ),
+
+              env.DB.prepare(`
+                INSERT INTO inventory_movements (
+                  product_id,
+                  movement_type,
+                  quantity,
+                  previous_stock,
+                  new_stock,
+                  note,
+                  performed_by
+                )
+                VALUES (?, 'in', ?, ?, ?, ?, ?)
+              `).bind(
+                productId,
+                openingStock,
+                previousStock,
+                newStock,
+                "Inventario inicial del producto.",
+                session.email
+              ),
+
+              env.DB.prepare(`
+                INSERT INTO inventory_movement_lots (
+                  movement_id,
+                  lot_id,
+                  quantity
+                )
+                SELECT
+                  (
+                    SELECT id
+                    FROM inventory_movements
+                    WHERE product_id = ?
+                      AND movement_type = 'in'
+                      AND previous_stock = 0
+                      AND new_stock = ?
+                    ORDER BY id DESC
+                    LIMIT 1
+                  ),
+                  (
+                    SELECT id
+                    FROM inventory_lots
+                    WHERE product_id = ?
+                      AND lot_number = ?
+                    LIMIT 1
+                  ),
+                  ?
+              `).bind(
+                productId,
+                newStock,
+                productId,
+                openingLotNumber,
+                openingStock
+              )
+            ]);
+          }
+
+          return new Response(
+            JSON.stringify({
+              success: true,
+              message: "El producto se creó correctamente.",
+              id: productId
+            }),
+            {
+              status: 201,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        } catch (error) {
+          console.error("Error creando producto:", error);
+
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "Ocurrió un error al crear el producto."
+            }),
+            {
+              status: 500,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+      }
+
+
+      // ACTUALIZAR PRODUCTO
+
+      const productMatch = pathname.match(
+        /^\/api\/admin\/products\/(\d+)$/
+      );
+
+      if (
+        productMatch &&
+        (method === "PUT" || method === "PATCH")
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const productId = Number(productMatch[1]);
+
+        if (
+          !Number.isSafeInteger(productId) ||
+          productId <= 0
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "El identificador del producto no es válido."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const body = await request.json() as ProductInput;
+        const input = readProductInput(body);
+
+        if (!input) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "Los datos del producto no son válidos."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        if (
+          input.categoryId !== null &&
+          !(await categoryExists(env, input.categoryId))
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "La categoría seleccionada no existe."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const existingProduct = await env.DB.prepare(`
+          SELECT id, stock
+          FROM products
+          WHERE id = ?
+          LIMIT 1
+        `)
+          .bind(productId)
+          .first<{
+            id: number;
+            stock: number;
+          }>();
+
+        if (!existingProduct) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No se encontró el producto."
+            }),
+            {
+              status: 404,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        if (input.stock !== existingProduct.stock) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message:
+                "La existencia no se modifica desde este formulario. Utiliza los movimientos de inventario."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        await env.DB.prepare(`
+          UPDATE products
+          SET
+            name = ?,
+            description = ?,
+            price_cents = ?,
+            cost_cents = ?,
+            category_id = ?,
+            minimum_stock = ?,
+            image_url = ?,
+            featured = ?,
+            active = ?
+          WHERE id = ?
+        `)
+          .bind(
+            input.name,
+            input.description,
+            input.priceCents,
+            input.costCents,
+            input.categoryId,
+            input.minimumStock,
+            input.imageUrl,
+            input.featured ? 1 : 0,
+            input.active ? 1 : 0,
+            productId
+          )
+          .run();
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: "El producto se actualizó correctamente."
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // DESACTIVAR PRODUCTO
+
+      if (
+        productMatch &&
+        method === "DELETE"
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const productId = Number(productMatch[1]);
+
+        if (
+          !Number.isSafeInteger(productId) ||
+          productId <= 0
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "El identificador del producto no es válido."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const result = await env.DB.prepare(`
+          UPDATE products
+          SET active = 0
+          WHERE id = ?
+        `)
+          .bind(productId)
+          .run();
+
+        if (result.meta.changes === 0) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No se encontró el producto."
+            }),
+            {
+              status: 404,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: "El producto se desactivó correctamente."
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // REGISTRAR MOVIMIENTOS DE INVENTARIO
+
+      if (
+        pathname === "/api/admin/inventory/movements" &&
+        method === "POST"
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const body = await request.json() as InventoryMovementInput;
+
+        const productId = Number(body.productId);
+
+        if (
+          !Number.isSafeInteger(productId) ||
+          productId <= 0
+        ) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "El producto indicado no es válido."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const product = await env.DB.prepare(`
+          SELECT
+            id,
+            name,
+            stock,
+            cost_cents
+          FROM products
+          WHERE id = ?
+            AND active = 1
+          LIMIT 1
+        `)
+          .bind(productId)
+          .first<{
+            id: number;
+            name: string;
+            stock: number;
+            cost_cents: number;
+          }>();
+
+        if (!product) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No se encontró el producto activo."
+            }),
+            {
+              status: 404,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const movementType = String(
+          body.movementType ?? ""
+        ).trim() as MovementType;
+
+        if (!MOVEMENT_TYPES.includes(movementType)) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "El tipo de movimiento no es válido."
+            }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const note = body.note
+          ? String(body.note).trim().slice(0, 1000)
+          : null;
+
+        if (
+          movementType === "in" ||
+          movementType === "return"
+        ) {
+          return await registerInboundMovement(
+            env,
+            product,
+            body,
+            session,
+            movementType,
+            note
+          );
+        }
+
+        return await registerOutboundMovement(
+          env,
+          product,
+          body,
+          session,
+          movementType,
+          note
+        );
+      }
+
+
+      // LISTAR MOVIMIENTOS DE INVENTARIO
+
+      if (
+        pathname === "/api/admin/inventory/movements" &&
+        method === "GET"
+      ) {
+        const session = await getAdminSession(request, env);
+
+        if (!session) {
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: "No tienes autorización."
+            }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" }
+            }
+          );
+        }
+
+        const movements = await listInventoryMovements(env);
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            movements
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // RUTA NO ENCONTRADA PARA LA API
+
+      if (pathname.startsWith("/api/")) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            message: "La ruta solicitada no existe."
+          }),
+          {
+            status: 404,
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      }
+
+
+      // ENTREGAR ARCHIVOS DE LA APLICACIÓN
+
+      return env.ASSETS.fetch(request);
+    } catch (error) {
       console.error("Error general del Worker:", error);
 
       return new Response(
