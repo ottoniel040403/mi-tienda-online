@@ -44,8 +44,35 @@ interface CategoryInput {
   slug?: string;
 }
 
+type MovementType =
+  | "entry"
+  | "exit"
+  | "sale"
+  | "return"
+  | "damaged"
+  | "expired"
+  | "adjustment";
+
+interface InventoryMovementInput {
+  productId?: number;
+  movementType?: MovementType;
+  quantity?: number;
+  note?: string;
+  adjustmentDirection?: "increase" | "decrease";
+}
+
 const SESSION_COOKIE = "admin_session";
 const SESSION_DURATION = 8 * 60 * 60;
+
+const MOVEMENT_TYPES: MovementType[] = [
+  "entry",
+  "exit",
+  "sale",
+  "return",
+  "damaged",
+  "expired",
+  "adjustment"
+];
 
 function jsonError(message: string, status: number): Response {
   return Response.json({ success: false, error: message }, { status });
@@ -378,6 +405,123 @@ async function listProducts(env: Env, includeInactive = false) {
   }));
 }
 
+// LEER Y VALIDAR LOS DATOS DE UN MOVIMIENTO
+
+async function readInventoryMovement(
+  request: Request
+): Promise<InventoryMovementInput | null> {
+  try {
+    const body = await request.json() as InventoryMovementInput;
+
+    if (
+      !Number.isSafeInteger(body.productId) ||
+      !body.productId ||
+      body.productId <= 0
+    ) {
+      return null;
+    }
+
+    if (
+      !body.movementType ||
+      !MOVEMENT_TYPES.includes(body.movementType)
+    ) {
+      return null;
+    }
+
+    if (
+      !Number.isSafeInteger(body.quantity) ||
+      !body.quantity ||
+      body.quantity <= 0 ||
+      body.quantity > 1000000
+    ) {
+      return null;
+    }
+
+    if (
+      body.note !== undefined &&
+      (typeof body.note !== "string" || body.note.length > 500)
+    ) {
+      return null;
+    }
+
+    if (
+      body.movementType === "adjustment" &&
+      body.adjustmentDirection !== "increase" &&
+      body.adjustmentDirection !== "decrease"
+    ) {
+      return null;
+    }
+
+    return body;
+  } catch {
+    return null;
+  }
+}
+
+// CONSULTAR HISTORIAL DE INVENTARIO
+
+async function listInventoryMovements(
+  env: Env,
+  url: URL
+) {
+  const productId = url.searchParams.get("productId");
+  const movementType = url.searchParams.get("movementType");
+
+  const limitValue = Number(url.searchParams.get("limit") ?? "100");
+  const limit = Number.isSafeInteger(limitValue)
+    ? Math.min(Math.max(limitValue, 1), 500)
+    : 100;
+
+  let sql = `
+    SELECT
+      m.id,
+      m.product_id AS productId,
+      p.name AS productName,
+      m.movement_type AS movementType,
+      m.quantity,
+      m.previous_stock AS previousStock,
+      m.new_stock AS newStock,
+      m.note,
+      m.performed_by AS performedBy,
+      m.created_at AS createdAt
+    FROM inventory_movements m
+    INNER JOIN products p ON p.id = m.product_id
+    WHERE 1 = 1
+  `;
+
+  const values: (string | number)[] = [];
+
+  if (productId !== null) {
+    const id = Number(productId);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new Error("Identificador de producto no válido.");
+    }
+
+    sql += " AND m.product_id = ?";
+    values.push(id);
+  }
+
+  if (movementType !== null) {
+    if (!MOVEMENT_TYPES.includes(movementType as MovementType)) {
+      throw new Error("Tipo de movimiento no válido.");
+    }
+
+    sql += " AND m.movement_type = ?";
+    values.push(movementType);
+  }
+
+  sql += " ORDER BY m.created_at DESC, m.id DESC LIMIT ?";
+  values.push(limit);
+
+  const result = await env.DB
+    .prepare(sql)
+    .bind(...values)
+    .all();
+
+  return result.results;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -521,7 +665,7 @@ export default {
       }
     }
 
-    // TODAS LAS OPERACIONES ADMINISTRATIVAS DE CATEGORÍAS
+    // OPERACIONES ADMINISTRATIVAS DE CATEGORÍAS
 
     if (
       path === "/api/admin/categories" ||
@@ -532,8 +676,6 @@ export default {
       if (!session) {
         return jsonError("Debes iniciar sesión como administrador.", 401);
       }
-
-      // LISTAR TODAS LAS CATEGORÍAS
 
       if (path === "/api/admin/categories" && method === "GET") {
         try {
@@ -560,8 +702,6 @@ export default {
           return jsonError("No se pudieron consultar las categorías.", 500);
         }
       }
-
-      // CREAR CATEGORÍA
 
       if (path === "/api/admin/categories" && method === "POST") {
         try {
@@ -592,9 +732,6 @@ export default {
           return jsonError("No se pudo crear la categoría.", 500);
         }
       }
-
-      // ACTIVAR CATEGORÍA NUEVAMENTE
-      // ESTA RUTA DEBE IR ANTES DE LA RUTA /ID
 
       const activateMatch = path.match(
         /^\/api\/admin\/categories\/(\d+)\/activate$/
@@ -639,8 +776,6 @@ export default {
         }
       }
 
-      // MODIFICAR O DESACTIVAR CATEGORÍA
-
       const categoryMatch = path.match(
         /^\/api\/admin\/categories\/(\d+)$/
       );
@@ -651,8 +786,6 @@ export default {
         if (!Number.isSafeInteger(id) || id <= 0) {
           return jsonError("Identificador de categoría no válido.", 400);
         }
-
-        // MODIFICAR CATEGORÍA
 
         if (method === "PUT") {
           try {
@@ -692,8 +825,6 @@ export default {
             return jsonError("No se pudo actualizar la categoría.", 500);
           }
         }
-
-        // DESACTIVAR CATEGORÍA SIN BORRARLA
 
         if (method === "DELETE") {
           try {
@@ -741,6 +872,189 @@ export default {
           error: error instanceof Error ? error.message : "Error desconocido"
         }, { status: 500 });
       }
+    }
+
+    // OPERACIONES ADMINISTRATIVAS DE INVENTARIO
+
+    if (
+      path === "/api/admin/inventory/movements" ||
+      path === "/api/admin/inventory/movements/"
+    ) {
+      const session = await getAdminSession(request, env);
+
+      if (!session) {
+        return jsonError("Debes iniciar sesión como administrador.", 401);
+      }
+
+      // CONSULTAR HISTORIAL
+
+      if (method === "GET") {
+        try {
+          const movements = await listInventoryMovements(env, url);
+
+          return Response.json({
+            success: true,
+            total: movements.length,
+            movements
+          });
+        } catch (error) {
+          return jsonError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo consultar el historial.",
+            400
+          );
+        }
+      }
+
+      // REGISTRAR MOVIMIENTO Y ACTUALIZAR STOCK
+
+      if (method === "POST") {
+        try {
+          const body = await readInventoryMovement(request);
+
+          if (!body) {
+            return jsonError(
+              "Revisa el producto, tipo, cantidad y dirección del ajuste.",
+              400
+            );
+          }
+
+          const product = await env.DB.prepare(`
+            SELECT id, name, stock
+            FROM products
+            WHERE id = ?
+          `).bind(body.productId!).first<{
+            id: number;
+            name: string;
+            stock: number;
+          }>();
+
+          if (!product) {
+            return jsonError("El producto no existe.", 404);
+          }
+
+          let change = body.quantity!;
+
+          const type = body.movementType!;
+
+          if (
+            type === "exit" ||
+            type === "sale" ||
+            type === "damaged" ||
+            type === "expired"
+          ) {
+            change = -change;
+          }
+
+          if (
+            type === "adjustment" &&
+            body.adjustmentDirection === "decrease"
+          ) {
+            change = -change;
+          }
+
+          const previousStock = product.stock;
+          const newStock = previousStock + change;
+
+          if (newStock < 0) {
+            return jsonError(
+              `Stock insuficiente. Disponible: ${previousStock}. Cantidad solicitada: ${body.quantity}.`,
+              409
+            );
+          }
+
+          let note = body.note?.trim() || null;
+
+          if (type === "adjustment") {
+            const direction = body.adjustmentDirection === "increase"
+              ? "Ajuste de aumento"
+              : "Ajuste de disminución";
+
+            note = note ? `${direction}: ${note}` : direction;
+          }
+
+          // D1 ejecuta ambas operaciones dentro de un batch.
+          // Si el stock cambió desde que lo consultamos,
+          // el movimiento no se registra.
+
+          const updateStatement = env.DB.prepare(`
+            UPDATE products
+            SET
+              stock = ?,
+              updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND stock = ?
+              AND stock + ? >= 0
+          `).bind(
+            newStock,
+            product.id,
+            previousStock,
+            change
+          );
+
+          const movementStatement = env.DB.prepare(`
+            INSERT INTO inventory_movements (
+              product_id,
+              movement_type,
+              quantity,
+              previous_stock,
+              new_stock,
+              note,
+              performed_by
+            )
+            SELECT ?, ?, ?, ?, ?, ?, ?
+            WHERE changes() = 1
+          `).bind(
+            product.id,
+            type,
+            body.quantity!,
+            previousStock,
+            newStock,
+            note,
+            session.email
+          );
+
+          const results = await env.DB.batch([
+            updateStatement,
+            movementStatement
+          ]);
+
+          if (
+            results[0].meta.changes !== 1 ||
+            results[1].meta.changes !== 1
+          ) {
+            return jsonError(
+              "El inventario cambió durante la operación. Actualiza la información e inténtalo nuevamente.",
+              409
+            );
+          }
+
+          return Response.json({
+            success: true,
+            message: "Movimiento registrado y stock actualizado correctamente.",
+            movement: {
+              productId: product.id,
+              productName: product.name,
+              movementType: type,
+              quantity: body.quantity,
+              previousStock,
+              newStock,
+              note,
+              performedBy: session.email
+            }
+          }, { status: 201 });
+        } catch (error) {
+          return jsonError(
+            error instanceof Error
+              ? error.message
+              : "No se pudo registrar el movimiento de inventario.",
+            500
+          );
+        }
+      }
+
+      return jsonError("Método no permitido.", 405);
     }
 
     // TODAS LAS OPERACIONES DE PRODUCTOS REQUIEREN ADMINISTRADOR
