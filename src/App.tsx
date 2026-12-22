@@ -1,5 +1,12 @@
-import Home from "./pages/Home";
+import Home from “./pages/Home”;
+import Admin from “./pages/Admin”;
 
 export default function App() {
-  return <Home />;
+const path = window.location.pathname;
+
+if (path === “/admin”) {
+return ;
+}
+
+return ;
 }
