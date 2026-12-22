@@ -39,6 +39,11 @@ interface ProductInput {
   active?: boolean;
 }
 
+interface CategoryInput {
+  name?: string;
+  slug?: string;
+}
+
 const SESSION_COOKIE = "admin_session";
 const SESSION_DURATION = 8 * 60 * 60;
 
@@ -208,6 +213,69 @@ function validPrice(value: unknown): value is number {
     Number.isFinite(value) &&
     value >= 0 &&
     value <= 10000000;
+}
+
+// GENERAR SLUG AUTOMÁTICAMENTE
+
+function createSlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 150);
+}
+
+// LEER DATOS DE CATEGORÍA
+
+async function readCategoryInput(
+  request: Request
+): Promise<CategoryInput | null> {
+  try {
+    const body = await request.json() as CategoryInput;
+
+    if (!validText(body.name, 100)) return null;
+
+    if (
+      body.slug !== undefined &&
+      !validText(body.slug, 150)
+    ) {
+      return null;
+    }
+
+    const slug = createSlug(body.slug ?? body.name);
+
+    if (!slug) return null;
+
+    return {
+      name: body.name.trim(),
+      slug
+    };
+  } catch {
+    return null;
+  }
+}
+
+// COMPROBAR QUE EL SLUG NO ESTÉ REPETIDO
+
+async function categorySlugExists(
+  env: Env,
+  slug: string,
+  excludeId?: number
+): Promise<boolean> {
+  const sql = excludeId === undefined
+    ? "SELECT id FROM categories WHERE slug = ?"
+    : "SELECT id FROM categories WHERE slug = ? AND id != ?";
+
+  const query = env.DB.prepare(sql);
+
+  const result = excludeId === undefined
+    ? await query.bind(slug).first()
+    : await query.bind(slug, excludeId).first();
+
+  return result !== null;
 }
 
 async function readProductInput(request: Request): Promise<ProductInput | null> {
@@ -457,6 +525,169 @@ export default {
       }
     }
 
+    // TODAS LAS OPERACIONES ADMINISTRATIVAS DE CATEGORÍAS
+
+    if (
+      path === "/api/admin/categories" ||
+      path.startsWith("/api/admin/categories/")
+    ) {
+      const session = await getAdminSession(request, env);
+
+      if (!session) {
+        return jsonError("Debes iniciar sesión como administrador.", 401);
+      }
+
+      // LISTAR TODAS LAS CATEGORÍAS
+
+      if (path === "/api/admin/categories" && method === "GET") {
+        try {
+          const result = await env.DB.prepare(`
+            SELECT
+              c.id,
+              c.name,
+              c.slug,
+              c.active,
+              c.created_at,
+              COUNT(p.id) AS product_count
+            FROM categories c
+            LEFT JOIN products p ON p.category_id = c.id
+            GROUP BY c.id
+            ORDER BY c.name ASC
+          `).all();
+
+          return Response.json({
+            success: true,
+            total: result.results.length,
+            categories: result.results
+          });
+        } catch {
+          return jsonError("No se pudieron consultar las categorías.", 500);
+        }
+      }
+
+      // CREAR CATEGORÍA
+
+      if (path === "/api/admin/categories" && method === "POST") {
+        try {
+          const body = await readCategoryInput(request);
+
+          if (!body) {
+            return jsonError("Introduce un nombre de categoría válido.", 400);
+          }
+
+          if (await categorySlugExists(env, body.slug!)) {
+            return jsonError(
+              "Ya existe una categoría con ese identificador. Cambia el nombre.",
+              409
+            );
+          }
+
+          const result = await env.DB.prepare(`
+            INSERT INTO categories (name, slug, active)
+            VALUES (?, ?, 1)
+          `).bind(
+            body.name!,
+            body.slug!
+          ).run();
+
+          return Response.json({
+            success: true,
+            message: "Categoría creada correctamente.",
+            id: result.meta.last_row_id
+          }, { status: 201 });
+        } catch {
+          return jsonError("No se pudo crear la categoría.", 500);
+        }
+      }
+
+      // MODIFICAR O DESACTIVAR CATEGORÍA
+
+      const categoryMatch = path.match(
+        /^\/api\/admin\/categories\/(\d+)$/
+      );
+
+      if (categoryMatch) {
+        const id = Number(categoryMatch[1]);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          return jsonError("Identificador de categoría no válido.", 400);
+        }
+
+        // MODIFICAR CATEGORÍA
+
+        if (method === "PUT") {
+          try {
+            const body = await readCategoryInput(request);
+
+            if (!body) {
+              return jsonError("Introduce un nombre de categoría válido.", 400);
+            }
+
+            const existing = await env.DB
+              .prepare("SELECT id FROM categories WHERE id = ?")
+              .bind(id)
+              .first();
+
+            if (!existing) {
+              return jsonError("Categoría no encontrada.", 404);
+            }
+
+            if (await categorySlugExists(env, body.slug!, id)) {
+              return jsonError(
+                "Ya existe otra categoría con ese identificador.",
+                409
+              );
+            }
+
+            await env.DB.prepare(`
+              UPDATE categories
+              SET name = ?, slug = ?
+              WHERE id = ?
+            `).bind(
+              body.name!,
+              body.slug!,
+              id
+            ).run();
+
+            return Response.json({
+              success: true,
+              message: "Categoría actualizada correctamente."
+            });
+          } catch {
+            return jsonError("No se pudo actualizar la categoría.", 500);
+          }
+        }
+
+        // DESACTIVAR CATEGORÍA SIN BORRARLA
+
+        if (method === "DELETE") {
+          try {
+            const result = await env.DB.prepare(`
+              UPDATE categories
+              SET active = 0
+              WHERE id = ? AND active = 1
+            `).bind(id).run();
+
+            if (result.meta.changes === 0) {
+              return jsonError(
+                "Categoría no encontrada o ya está desactivada.",
+                404
+              );
+            }
+
+            return Response.json({
+              success: true,
+              message: "Categoría desactivada correctamente. Los productos asociados se conservaron."
+            });
+          } catch {
+            return jsonError("No se pudo desactivar la categoría.", 500);
+          }
+        }
+      }
+
+      return jsonError("Operación de categorías no válida.", 405);
+    }
+
     // LISTADO DE PRODUCTOS PARA CLIENTES
 
     if (path === "/api/products" && method === "GET") {
@@ -477,7 +708,7 @@ export default {
       }
     }
 
-    // TODAS LAS OPERACIONES SIGUIENTES REQUIEREN ADMINISTRADOR
+    // TODAS LAS OPERACIONES DE PRODUCTOS REQUIEREN ADMINISTRADOR
 
     if (
       path === "/api/admin/products" ||
