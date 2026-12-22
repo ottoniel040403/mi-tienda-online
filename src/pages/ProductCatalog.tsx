@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ShoppingCart,
   Plus,
@@ -23,8 +23,17 @@ interface Product {
   price: number;
   category: string;
   stock: number;
+  imageUrl: string | null;
+  featured: boolean;
   emoji: string;
-  featured?: boolean;
+}
+
+interface ApiResponse {
+  success: boolean;
+  total: number;
+  products: Omit<Product, "emoji">[];
+  message?: string;
+  error?: string;
 }
 
 interface ProductCatalogProps {
@@ -34,111 +43,31 @@ interface ProductCatalogProps {
   onSelectedCategoryChange?: (value: string) => void;
 }
 
-const products: Product[] = [
-  {
-    id: 1,
-    name: "Arroz",
-    description: "Arroz de consumo diario",
-    price: 2.50,
-    category: "Alimentos",
-    stock: 30,
-    emoji: "🍚",
-    featured: true
-  },
-  {
-    id: 2,
-    name: "Aceite vegetal",
-    description: "Aceite para cocinar",
-    price: 4.25,
-    category: "Alimentos",
-    stock: 20,
-    emoji: "🫒"
-  },
-  {
-    id: 3,
-    name: "Agua",
-    description: "Agua para consumo",
-    price: 1.00,
-    category: "Bebidas",
-    stock: 40,
-    emoji: "💧"
-  },
-  {
-    id: 4,
-    name: "Refresco",
-    description: "Bebida refrescante",
-    price: 1.75,
-    category: "Bebidas",
-    stock: 25,
-    emoji: "🥤"
-  },
-  {
-    id: 5,
-    name: "Jabón de baño",
-    description: "Jabón para la higiene personal",
-    price: 1.50,
-    category: "Aseo personal",
-    stock: 25,
-    emoji: "🧼"
-  },
-  {
-    id: 6,
-    name: "Champú",
-    description: "Champú para el cuidado del cabello",
-    price: 3.50,
-    category: "Aseo personal",
-    stock: 15,
-    emoji: "🧴"
-  },
-  {
-    id: 7,
-    name: "Detergente",
-    description: "Detergente para lavar la ropa",
-    price: 3.25,
-    category: "Productos de limpieza",
-    stock: 20,
-    emoji: "🫧"
-  },
-  {
-    id: 8,
-    name: "Limpiador multiuso",
-    description: "Para la limpieza del hogar",
-    price: 2.75,
-    category: "Productos de limpieza",
-    stock: 18,
-    emoji: "🧹"
-  },
-  {
-    id: 9,
-    name: "Papel higiénico",
-    description: "Producto básico para el hogar",
-    price: 3.00,
-    category: "Productos para el hogar",
-    stock: 30,
-    emoji: "🧻"
-  },
-  {
-    id: 10,
-    name: "Servilletas",
-    description: "Servilletas para uso diario",
-    price: 1.25,
-    category: "Productos para el hogar",
-    stock: 25,
-    emoji: "📦"
-  }
-];
-
 const categories = [
   "Todos",
   "Alimentos",
   "Bebidas",
   "Aseo personal",
   "Productos de limpieza",
-  "Productos para el hogar"
+  "Productos para el hogar",
+  "Otros productos"
 ];
 
 const formatPrice = (price: number) =>
   `$${price.toFixed(2)}`;
+
+function getProductEmoji(category: string): string {
+  const emojis: Record<string, string> = {
+    "Alimentos": "🍚",
+    "Bebidas": "🥤",
+    "Aseo personal": "🧼",
+    "Productos de limpieza": "🫧",
+    "Productos para el hogar": "🏠",
+    "Otros productos": "📦"
+  };
+
+  return emojis[category] ?? "🛍️";
+}
 
 export default function ProductCatalog({
   searchValue,
@@ -146,14 +75,67 @@ export default function ProductCatalog({
   selectedCategoryValue,
   onSelectedCategoryChange
 }: ProductCatalogProps) {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+
   const [cart, setCart] = useState<CheckoutItem[]>([]);
+
   const [localSelectedCategory, setLocalSelectedCategory] =
     useState("Todos");
+
   const [localSearch, setLocalSearch] = useState("");
   const [showCart, setShowCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
+
   const [reservation, setReservation] =
     useState<CustomerReservation | null>(null);
+
+  // Cargar los productos directamente desde Cloudflare D1
+  async function loadProducts() {
+    try {
+      setLoading(true);
+      setLoadError("");
+
+      const response = await fetch("/api/products");
+
+      if (!response.ok) {
+        throw new Error(
+          `Error del servidor: ${response.status}`
+        );
+      }
+
+      const data: ApiResponse = await response.json();
+
+      if (!data.success || !Array.isArray(data.products)) {
+        throw new Error(
+          data.error || data.message || "No se pudieron cargar los productos."
+        );
+      }
+
+      const loadedProducts: Product[] = data.products.map(
+        (product) => ({
+          ...product,
+          emoji: getProductEmoji(product.category)
+        })
+      );
+
+      setProducts(loadedProducts);
+
+    } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "No se pudieron cargar los productos."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadProducts();
+  }, []);
 
   const search = searchValue ?? localSearch;
 
@@ -161,6 +143,7 @@ export default function ProductCatalog({
     selectedCategoryValue ?? localSelectedCategory;
 
   const isSearchControlled = searchValue !== undefined;
+
   const isCategoryControlled =
     selectedCategoryValue !== undefined;
 
@@ -185,9 +168,7 @@ export default function ProductCatalog({
       selectedCategory === "Todos" ||
       product.category === selectedCategory;
 
-    const normalizedSearch = search
-      .trim()
-      .toLowerCase();
+    const normalizedSearch = search.trim().toLowerCase();
 
     const matchesSearch =
       product.name.toLowerCase().includes(normalizedSearch) ||
@@ -207,6 +188,11 @@ export default function ProductCatalog({
   );
 
   function addToCart(product: Product) {
+    if (product.stock <= 0) {
+      alert("Este producto no tiene existencias disponibles.");
+      return;
+    }
+
     const existingItem = cart.find(
       (item) => item.id === product.id
     );
@@ -224,6 +210,7 @@ export default function ProductCatalog({
             : item
         )
       );
+
       return;
     }
 
@@ -330,6 +317,7 @@ export default function ProductCatalog({
           <h1 style={{ margin: 0, fontSize: "28px" }}>
             Nuestra tienda
           </h1>
+
           <p style={{ color: "#718074", marginTop: "7px" }}>
             Encuentra todo lo que necesitas para tu hogar.
           </p>
@@ -369,6 +357,7 @@ export default function ProductCatalog({
           }}
         >
           <Search size={19} color="#718074" />
+
           <input
             type="search"
             value={search}
@@ -425,117 +414,177 @@ export default function ProductCatalog({
         </div>
       )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns:
-            "repeat(auto-fill, minmax(155px, 1fr))",
-          gap: "16px"
-        }}
-      >
-        {filteredProducts.map((product) => (
-          <article
-            key={product.id}
+      {loading && (
+        <p style={{ textAlign: "center", padding: "35px" }}>
+          Cargando productos de nuestra tienda...
+        </p>
+      )}
+
+      {!loading && loadError && (
+        <div
+          style={{
+            textAlign: "center",
+            padding: "30px",
+            border: "1px solid #e4aeae",
+            borderRadius: "12px",
+            background: "#fff7f7"
+          }}
+        >
+          <p style={{ color: "#a33b3b" }}>
+            No pudimos cargar los productos.
+          </p>
+
+          <p style={{ fontSize: "13px", color: "#718074" }}>
+            {loadError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void loadProducts()}
             style={{
-              border: "1px solid #e4eae5",
-              borderRadius: "15px",
-              padding: "15px",
-              background: "white",
-              boxShadow: "0 3px 12px rgba(0,0,0,0.04)"
+              padding: "11px 18px",
+              border: "none",
+              borderRadius: "9px",
+              background: "#245c3b",
+              color: "white",
+              fontWeight: 700,
+              cursor: "pointer"
             }}
           >
-            <div
-              style={{
-                height: "115px",
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                background: "#f3f7f3",
-                borderRadius: "11px",
-                fontSize: "55px",
-                marginBottom: "13px"
-              }}
-            >
-              {product.emoji}
-            </div>
+            Volver a intentarlo
+          </button>
+        </div>
+      )}
 
-            {product.featured && (
-              <span
+      {!loading && !loadError && (
+        <>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fill, minmax(155px, 1fr))",
+              gap: "16px"
+            }}
+          >
+            {filteredProducts.map((product) => (
+              <article
+                key={product.id}
                 style={{
-                  display: "inline-block",
-                  color: "#8a641c",
-                  background: "#fff3d5",
-                  padding: "4px 8px",
-                  borderRadius: "20px",
-                  fontSize: "11px",
-                  marginBottom: "7px"
+                  border: "1px solid #e4eae5",
+                  borderRadius: "15px",
+                  padding: "15px",
+                  background: "white",
+                  boxShadow: "0 3px 12px rgba(0,0,0,0.04)"
                 }}
               >
-                Destacado
-              </span>
-            )}
+                <div
+                  style={{
+                    height: "115px",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    background: "#f3f7f3",
+                    borderRadius: "11px",
+                    overflow: "hidden",
+                    fontSize: "55px",
+                    marginBottom: "13px"
+                  }}
+                >
+                  {product.imageUrl ? (
+                    <img
+                      src={product.imageUrl}
+                      alt={product.name}
+                      loading="lazy"
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "contain"
+                      }}
+                    />
+                  ) : (
+                    product.emoji
+                  )}
+                </div>
 
-            <h3 style={{ fontSize: "16px", margin: "5px 0" }}>
-              {product.name}
-            </h3>
+                {product.featured && (
+                  <span
+                    style={{
+                      display: "inline-block",
+                      color: "#8a641c",
+                      background: "#fff3d5",
+                      padding: "4px 8px",
+                      borderRadius: "20px",
+                      fontSize: "11px",
+                      marginBottom: "7px"
+                    }}
+                  >
+                    Destacado
+                  </span>
+                )}
 
-            <p
-              style={{
-                fontSize: "13px",
-                color: "#718074",
-                minHeight: "32px",
-                margin: "5px 0"
-              }}
-            >
-              {product.description}
+                <h3 style={{ fontSize: "16px", margin: "5px 0" }}>
+                  {product.name}
+                </h3>
+
+                <p
+                  style={{
+                    fontSize: "13px",
+                    color: "#718074",
+                    minHeight: "32px",
+                    margin: "5px 0"
+                  }}
+                >
+                  {product.description}
+                </p>
+
+                <p
+                  style={{
+                    fontSize: "19px",
+                    fontWeight: 700,
+                    color: "#245c3b",
+                    margin: "10px 0"
+                  }}
+                >
+                  {formatPrice(product.price)}
+                </p>
+
+                <p style={{ fontSize: "12px", color: "#718074" }}>
+                  Disponibles: {product.stock}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => addToCart(product)}
+                  disabled={product.stock === 0}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: "7px",
+                    padding: "11px",
+                    border: "none",
+                    borderRadius: "9px",
+                    background: "#245c3b",
+                    color: "white",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    opacity: product.stock === 0 ? 0.5 : 1
+                  }}
+                >
+                  <Plus size={17} />
+                  {product.stock === 0 ? "Agotado" : "Añadir"}
+                </button>
+              </article>
+            ))}
+          </div>
+
+          {filteredProducts.length === 0 && (
+            <p style={{ textAlign: "center", padding: "35px" }}>
+              No encontramos productos con esa búsqueda.
             </p>
-
-            <p
-              style={{
-                fontSize: "19px",
-                fontWeight: 700,
-                color: "#245c3b",
-                margin: "10px 0"
-              }}
-            >
-              {formatPrice(product.price)}
-            </p>
-
-            <p style={{ fontSize: "12px", color: "#718074" }}>
-              Disponibles: {product.stock}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => addToCart(product)}
-              disabled={product.stock === 0}
-              style={{
-                width: "100%",
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                gap: "7px",
-                padding: "11px",
-                border: "none",
-                borderRadius: "9px",
-                background: "#245c3b",
-                color: "white",
-                fontWeight: 700,
-                cursor: "pointer",
-                opacity: product.stock === 0 ? 0.5 : 1
-              }}
-            >
-              <Plus size={17} />
-              Añadir
-            </button>
-          </article>
-        ))}
-      </div>
-
-      {filteredProducts.length === 0 && (
-        <p style={{ textAlign: "center", padding: "35px" }}>
-          No encontramos productos con esa búsqueda.
-        </p>
+          )}
+        </>
       )}
 
       {showCart && (
@@ -569,6 +618,7 @@ export default function ProductCatalog({
               }}
             >
               <h2>Mi carrito</h2>
+
               <button
                 type="button"
                 onClick={() => setShowCart(false)}
@@ -604,9 +654,11 @@ export default function ProductCatalog({
                   >
                     <div style={{ flex: 1 }}>
                       <strong>{item.name}</strong>
+
                       <p style={{ margin: "5px 0", color: "#245c3b" }}>
                         {formatPrice(item.price * item.quantity)}
                       </p>
+
                       <div
                         style={{
                           display: "flex",
@@ -621,7 +673,9 @@ export default function ProductCatalog({
                         >
                           <Minus size={15} />
                         </button>
+
                         {item.quantity}
+
                         <button
                           type="button"
                           onClick={() => increaseQuantity(item.id)}
