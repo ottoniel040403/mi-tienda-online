@@ -1,5 +1,4 @@
 import { useState } from "react";
-
 import {
   ShoppingCart,
   Search,
@@ -19,7 +18,8 @@ const categories = [
   "Bebidas",
   "Aseo personal",
   "Productos de limpieza",
-  "Productos para el hogar"
+  "Productos para el hogar",
+  "Otros productos"
 ];
 
 export default function Home() {
@@ -30,10 +30,10 @@ export default function Home() {
 
   return (
     <main className="store-container">
-
       <header className="store-header">
         <div className="logo-area">
           <span className="logo-icon">T</span>
+
           <div>
             <h1>
               Tienda <span>Online</span>
@@ -43,7 +43,6 @@ export default function Home() {
         </div>
 
         <div className="header-actions">
-
           <div style={{ position: "relative" }}>
             <button
               className="icon-button"
@@ -95,12 +94,13 @@ export default function Home() {
             className="icon-button cart-button"
             type="button"
             onClick={() => {
-              document.getElementById("catalogo-productos")
+              document
+                .getElementById("catalogo-productos")
                 ?.scrollIntoView({ behavior: "smooth" });
             }}
           >
             <ShoppingCart size={20} />
-            <span>Carrito</span>
+            <span>Ver productos</span>
           </button>
         </div>
       </header>
@@ -108,6 +108,7 @@ export default function Home() {
       <section className="catalog-controls">
         <div className="search-box">
           <Search size={20} />
+
           <input
             type="search"
             placeholder="¿Qué producto estás buscando?"
@@ -148,7 +149,9 @@ export default function Home() {
           <span className="eyebrow">
             NUESTRO CATÁLOGO
           </span>
+
           <h2>Compra por categoría</h2>
+
           <p>Encuentra todo lo que necesitas.</p>
         </div>
 
@@ -163,7 +166,9 @@ export default function Home() {
               aria-pressed={selectedCategory === category}
               onClick={() => {
                 setSelectedCategory(category);
-                document.getElementById("catalogo-productos")
+
+                document
+                  .getElementById("catalogo-productos")
                   ?.scrollIntoView({ behavior: "smooth" });
               }}
             >
@@ -185,6 +190,7 @@ export default function Home() {
       <section className="benefits">
         <div className="benefit">
           <Truck size={28} />
+
           <div>
             <strong>Entrega a domicilio</strong>
             <small>Recibe tus compras en casa.</small>
@@ -193,6 +199,7 @@ export default function Home() {
 
         <div className="benefit">
           <Clock size={28} />
+
           <div>
             <strong>Pedidos fáciles</strong>
             <small>Reserva tus productos en minutos.</small>
@@ -201,6 +208,7 @@ export default function Home() {
 
         <div className="benefit">
           <ShieldCheck size={28} />
+
           <div>
             <strong>Pago al recibir</strong>
             <small>Paga en efectivo cuando llegue.</small>
@@ -212,7 +220,6 @@ export default function Home() {
         <strong>Tienda Online</strong>
         <p>Gracias por confiar en nosotros.</p>
       </footer>
-
     </main>
   );
 }
