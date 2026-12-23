@@ -993,3 +993,108 @@ a {
     padding: 10px;
   }
 }
+/* =========================================
+   CONFIGURACIÓN DE LA TIENDA
+========================================= */
+
+.admin-section-heading {
+  margin: 12px 0 24px;
+  color: #203c2b;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.admin-muted {
+  color: #78867c;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.admin-input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 7px 0 20px;
+  padding: 11px 13px;
+  border: 1px solid #dfe8e1;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #26352b;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.admin-input:hover {
+  border-color: #a9cbb2;
+}
+
+.admin-input:focus {
+  outline: none;
+  border-color: #218b4e;
+  box-shadow: 0 0 0 3px rgba(33, 139, 78, 0.10);
+}
+
+.admin-input:disabled {
+  background: #f3f6f3;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+section:has(.admin-input) label {
+  display: block;
+  margin: 0 0 5px;
+  color: #374b3c;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+section:has(.admin-input) h3 {
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8eee9;
+  color: #205b35;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+section:has(.admin-input) > div > div {
+  min-width: 0;
+}
+
+section:has(.admin-input) input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-right: 8px;
+  accent-color: #16834d;
+  vertical-align: middle;
+}
+
+section:has(.admin-input) button {
+  min-height: 46px;
+  box-shadow: 0 4px 10px rgba(24, 122, 67, 0.15);
+  transition: background 0.2s, transform 0.2s;
+}
+
+section:has(.admin-input) button:hover:not(:disabled) {
+  background: #146638 !important;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 650px) {
+  .admin-section-heading {
+    font-size: 21px;
+  }
+
+  section:has(.admin-input) {
+    padding: 16px !important;
+  }
+
+  section:has(.admin-input) input[type="time"] {
+    min-width: 0;
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+}
