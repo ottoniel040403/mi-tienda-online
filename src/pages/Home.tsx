@@ -3,7 +3,6 @@ import {
   ShoppingCart,
   Search,
   Menu,
-  Truck,
   Clock,
   ShieldCheck,
   X,
