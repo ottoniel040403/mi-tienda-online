@@ -1804,6 +1804,134 @@ async function saveStoreSettings(
   }
 }
 
+async function getCustomerWallet(
+  request: Request,
+  env: Env
+): Promise<Response> {
+  try {
+    const body = await readJson(request);
+
+    if (
+      !body ||
+      typeof body.phone !== "string" ||
+      typeof body.orderNumber !== "string"
+    ) {
+      return jsonError(
+        "Debes proporcionar tu teléfono y número de pedido."
+      );
+    }
+
+    const phone = body.phone.replace(/[^\d+]/g, "");
+    const orderNumber = body.orderNumber.trim();
+
+    if (phone.length < 7 || orderNumber.length < 5) {
+      return jsonError("Los datos de verificación no son válidos.");
+    }
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS customer_wallets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_phone TEXT NOT NULL UNIQUE,
+        customer_name TEXT NOT NULL DEFAULT '',
+        balance_cents INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS reward_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        wallet_id INTEGER NOT NULL,
+        order_id INTEGER,
+        transaction_type TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (wallet_id) REFERENCES customer_wallets(id),
+        FOREIGN KEY (order_id) REFERENCES orders(id)
+      )
+    `).run();
+
+    const order = await env.DB.prepare(`
+      SELECT
+        customer_phone,
+        customer_name
+      FROM orders
+      WHERE order_number = ?
+    `).bind(orderNumber).first<{
+      customer_phone: string;
+      customer_name: string;
+    }>();
+
+    if (
+      !order ||
+      order.customer_phone.replace(/[^\d+]/g, "") !== phone
+    ) {
+      return jsonError(
+        "No se pudo verificar el teléfono y el pedido.",
+        403
+      );
+    }
+
+    const wallet = await env.DB.prepare(`
+      SELECT
+        id,
+        customer_name,
+        balance_cents
+      FROM customer_wallets
+      WHERE customer_phone = ?
+    `).bind(phone).first<{
+      id: number;
+      customer_name: string;
+      balance_cents: number;
+    }>();
+
+    if (!wallet) {
+      return json({
+        success: true,
+        wallet: {
+          customerName: order.customer_name,
+          balanceCents: 0
+        },
+        transactions: []
+      });
+    }
+
+    const result = await env.DB.prepare(`
+      SELECT
+        transaction_type,
+        amount_cents,
+        description,
+        created_at
+      FROM reward_transactions
+      WHERE wallet_id = ?
+      ORDER BY id DESC
+      LIMIT 50
+    `).bind(wallet.id).all<{
+      transaction_type: string;
+      amount_cents: number;
+      description: string;
+      created_at: string;
+    }>();
+
+    return json({
+      success: true,
+      wallet: {
+        customerName: wallet.customer_name,
+        balanceCents: wallet.balance_cents
+      },
+      transactions: result.results ?? []
+    });
+  } catch (error) {
+    console.error("Error consultando billetera:", error);
+    return jsonError(
+      "No se pudo consultar la billetera del cliente.",
+      500
+    );
+  }
+}
+
 async function handleRequest(
   request: Request,
   env: Env
