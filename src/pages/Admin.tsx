@@ -373,9 +373,10 @@ export default function Admin() {
   const [orderStatusDraft, setOrderStatusDraft] = useState("new");
   const [savingOrderStatus, setSavingOrderStatus] = useState(false);
 
-  const [storeSettings, setStoreSettings] =
+ const [storeSettings, setStoreSettings] =
     useState<StoreSettings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
  
   useEffect(() => {
     let active = true;
@@ -422,7 +423,7 @@ export default function Admin() {
     }
   }, [authenticated]);
 
-  async function loadSettings() {
+ async function loadSettings() {
     setLoadingSettings(true);
 
     try {
@@ -441,10 +442,7 @@ export default function Admin() {
         );
       }
 
-      setStoreSettings({
-        ...storeSettings,
-        ...data.settings
-      } as StoreSettings);
+      setStoreSettings(data.settings);
     } catch (err) {
       setError(
         err instanceof Error
@@ -453,6 +451,49 @@ export default function Admin() {
       );
     } finally {
       setLoadingSettings(false);
+    }
+  }
+
+  async function saveSettings() {
+    if (!storeSettings) return;
+
+    setError("");
+    setNotice("");
+    setSavingSettings(true);
+
+    try {
+      const response = await fetch("/api/admin/settings", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(storeSettings)
+      });
+
+      const data: StoreSettingsResponse = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo guardar la configuración."
+        );
+      }
+
+      if (data.settings) {
+        setStoreSettings(data.settings);
+      }
+
+      setNotice("Configuración de la tienda guardada correctamente.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo guardar la configuración."
+      );
+    } finally {
+      setSavingSettings(false);
     }
   }
 
