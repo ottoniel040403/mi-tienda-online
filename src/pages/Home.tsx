@@ -62,7 +62,20 @@ export default function Home() {
         })
       });
 
-      const data = await response.json();
+     const data = await response.json() as {
+  success: boolean;
+  error?: string;
+  wallet: {
+    customerName: string;
+    balanceCents: number;
+  };
+  transactions?: {
+    transaction_type: string;
+    amount_cents: number;
+    description: string;
+    created_at: string;
+  }[];
+};
 
       if (!response.ok || !data.success) {
         throw new Error(
