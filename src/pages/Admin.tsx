@@ -1750,8 +1750,7 @@ export default function Admin() {
           </div>
         )}
 
-        {activeSection === "overview" && (
-      (
+    {activeSection === "overview" && (
           <>
             <section style={cardStyle}>
               <div className="admin-action-row">
