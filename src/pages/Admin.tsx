@@ -133,6 +133,9 @@ interface MovementForm {
   quantity: string;
   note: string;
   adjustmentDirection: "increase" | "decrease";
+  unitCost: string;
+  lotNumber: string;
+  expirationDate: string;
 }
 
 interface OrderItem {
@@ -194,7 +197,10 @@ const emptyMovementForm: MovementForm = {
   movementType: "entry",
   quantity: "1",
   note: "",
-  adjustmentDirection: "increase"
+  adjustmentDirection: "increase",
+  unitCost: "",
+  lotNumber: "",
+  expirationDate: ""
 };
 
 const inputStyle: React.CSSProperties = {
