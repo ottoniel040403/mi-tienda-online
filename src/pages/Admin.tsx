@@ -3668,9 +3668,12 @@ export default function Admin() {
               Configuración de la tienda
             </h2>
 
-            <p className="admin-muted">
-              Esta sección se desarrollará en una próxima fase para administrar
-              los datos de la tienda, horarios, entregas y preferencias.
+           <p className="admin-muted">
+              {loadingSettings
+                ? "Cargando la configuración de la tienda..."
+                : storeSettings
+                  ? "Configuración cargada correctamente. Próximamente podrás editar los datos de la tienda, horarios, entregas y preferencias desde aquí."
+                  : "No se pudo cargar la configuración. Comprueba la conexión e inténtalo de nuevo."}
             </p>
           </section>
         )}
