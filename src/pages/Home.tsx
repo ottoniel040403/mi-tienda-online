@@ -23,10 +23,66 @@ const categories = [
 ];
 
 export default function Home() {
-  const [search, setSearch] = useState("");
+ const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("Todos");
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const [walletPhone, setWalletPhone] = useState("");
+  const [walletOrderNumber, setWalletOrderNumber] = useState("");
+  const [walletData, setWalletData] = useState<{
+    customerName: string;
+    balanceCents: number;
+  } | null>(null);
+  const [walletTransactions, setWalletTransactions] = useState<
+    {
+      transaction_type: string;
+      amount_cents: number;
+      description: string;
+      created_at: string;
+    }[]
+  >([]);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletError, setWalletError] = useState("");
+
+  async function checkCustomerWallet() {
+    setWalletLoading(true);
+    setWalletError("");
+    setWalletData(null);
+    setWalletTransactions([]);
+
+    try {
+      const response = await fetch("/api/customer/wallet", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          phone: walletPhone,
+          orderNumber: walletOrderNumber
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          data.error || "No se pudo consultar la billetera."
+        );
+      }
+
+      setWalletData(data.wallet);
+      setWalletTransactions(data.transactions || []);
+    } catch (error) {
+      setWalletError(
+        error instanceof Error
+          ? error.message
+          : "Ocurrió un error al consultar las recompensas."
+      );
+    } finally {
+      setWalletLoading(false);
+    }
+  }
 
   return (
     <main className="store-container">
