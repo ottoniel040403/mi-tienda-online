@@ -909,10 +909,15 @@ export default function Admin() {
 
       const data: MutationResponse = await response.json();
 
+     const data: MutationResponse = await response.json();
+
       if (!response.ok || !data.success) {
-        credentials: "same-origin"
-        }
-      );
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo cambiar el estado de la categoría."
+        );
+      }
 
       const data: MutationResponse = await response.json();
 
@@ -2256,12 +2261,11 @@ export default function Admin() {
                                 borderCollapse: "collapse",
                                 fontSize: "13px"
                               }}>
-                                <thead>
+                              <thead>
                                   <tr style={{
                                     background: "#f3f4f6",
                                     textAlign: "left"
-                                }}>
-                                    }}>
+                                  }}>
                                     <th style={{ padding: "10px" }}>
                                       Producto
                                     </th>
