@@ -1820,6 +1820,15 @@ async function handleRequest(
     );
   }
 
+ // Configuración de la tienda
+  if (path === "/api/admin/settings" && method === "GET") {
+    return getStoreSettings(env);
+  }
+
+  if (path === "/api/admin/settings" && method === "PUT") {
+    return saveStoreSettings(request, env);
+  }
+
   // Movimientos de inventario
   if (
     path === "/api/admin/inventory/movements" &&
