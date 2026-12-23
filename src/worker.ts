@@ -1985,6 +1985,11 @@ async function handleRequest(
     return listCategories(env);
   }
 
+// Consulta pública de la billetera de recompensas
+  if (path === "/api/customer/wallet" && method === "POST") {
+    return getCustomerWallet(request, env);
+  }
+
   // Reservas de clientes
   if (path === "/api/orders" && method === "POST") {
     return createOrder(request, env);
@@ -1992,7 +1997,6 @@ async function handleRequest(
 
   // A partir de aquí se exige sesión de administrador
   const adminSession = await getAdminSession(request, env);
-
   if (path.startsWith("/api/admin/") && !adminSession) {
     return jsonError("Debes iniciar sesión como administrador.", 401);
   }
