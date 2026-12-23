@@ -3709,13 +3709,319 @@ export default function Admin() {
               Configuración de la tienda
             </h2>
 
-           <p className="admin-muted">
-              {loadingSettings
-                ? "Cargando la configuración de la tienda..."
-                : storeSettings
-                  ? "Configuración cargada correctamente. Próximamente podrás editar los datos de la tienda, horarios, entregas y preferencias desde aquí."
-                  : "No se pudo cargar la configuración. Comprueba la conexión e inténtalo de nuevo."}
-            </p>
+            {loadingSettings ? (
+              <p className="admin-muted">
+                Cargando la configuración de la tienda...
+              </p>
+            ) : !storeSettings ? (
+              <p className="admin-muted">
+                No se pudo cargar la configuración. Comprueba tu conexión.
+              </p>
+            ) : (
+              <div style={{
+                display: "grid",
+                gap: "22px",
+                marginTop: "20px"
+              }}>
+
+                <div>
+                  <h3>Datos generales</h3>
+
+                  <label>Nombre de la tienda</label>
+                  <input
+                    className="admin-input"
+                    value={storeSettings.storeName}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      storeName: e.target.value
+                    })}
+                    placeholder="Nombre de tu tienda"
+                  />
+
+                  <label>Descripción</label>
+                  <textarea
+                    className="admin-input"
+                    value={storeSettings.description}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      description: e.target.value
+                    })}
+                    placeholder="Descripción de la tienda"
+                    rows={3}
+                  />
+
+                  <label>Teléfono</label>
+                  <input
+                    className="admin-input"
+                    value={storeSettings.phone}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      phone: e.target.value
+                    })}
+                    placeholder="Teléfono de contacto"
+                  />
+
+                  <label>WhatsApp</label>
+                  <input
+                    className="admin-input"
+                    value={storeSettings.whatsapp}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      whatsapp: e.target.value
+                    })}
+                    placeholder="Número de WhatsApp"
+                  />
+
+                  <label>Dirección</label>
+                  <textarea
+                    className="admin-input"
+                    value={storeSettings.address}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      address: e.target.value
+                    })}
+                    placeholder="Dirección del negocio"
+                    rows={2}
+                  />
+
+                  <label>Moneda</label>
+                  <select
+                    className="admin-input"
+                    value={storeSettings.currency}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      currency: e.target.value
+                    })}
+                  >
+                    <option value="USD">Dólar estadounidense (USD)</option>
+                    <option value="EUR">Euro (EUR)</option>
+                  </select>
+
+                  <label>Zona horaria</label>
+                  <select
+                    className="admin-input"
+                    value={storeSettings.timezone}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      timezone: e.target.value
+                    })}
+                  >
+                    <option value="America/Puerto_Rico">
+                      Puerto Rico
+                    </option>
+                    <option value="America/New_York">
+                      Nueva York
+                    </option>
+                    <option value="America/Havana">
+                      Cuba
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <h3>Horarios de atención</h3>
+
+                  {([
+                    ["monday", "Lunes"],
+                    ["tuesday", "Martes"],
+                    ["wednesday", "Miércoles"],
+                    ["thursday", "Jueves"],
+                    ["friday", "Viernes"],
+                    ["saturday", "Sábado"],
+                    ["sunday", "Domingo"]
+                  ] as const).map(([day, label]) => {
+                    const hours = storeSettings.openingHours[day];
+
+                    return (
+                      <div
+                        key={day}
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr 1fr",
+                          gap: "8px",
+                          alignItems: "center",
+                          padding: "10px 0",
+                          borderBottom: "1px solid #e5e7eb"
+                        }}
+                      >
+                        <strong>{label}</strong>
+
+                        <input
+                          type="time"
+                          className="admin-input"
+                          disabled={hours.closed}
+                          value={hours.open}
+                          onChange={(e) => setStoreSettings({
+                            ...storeSettings,
+                            openingHours: {
+                              ...storeSettings.openingHours,
+                              [day]: {
+                                ...hours,
+                                open: e.target.value
+                              }
+                            }
+                          })}
+                        />
+
+                        <input
+                          type="time"
+                          className="admin-input"
+                          disabled={hours.closed}
+                          value={hours.close}
+                          onChange={(e) => setStoreSettings({
+                            ...storeSettings,
+                            openingHours: {
+                              ...storeSettings.openingHours,
+                              [day]: {
+                                ...hours,
+                                close: e.target.value
+                              }
+                            }
+                          })}
+                        />
+
+                        <label style={{ gridColumn: "1 / -1" }}>
+                          <input
+                            type="checkbox"
+                            checked={hours.closed}
+                            onChange={(e) => setStoreSettings({
+                              ...storeSettings,
+                              openingHours: {
+                                ...storeSettings.openingHours,
+                                [day]: {
+                                  ...hours,
+                                  closed: e.target.checked
+                                }
+                              }
+                            })}
+                          />
+                          {" "}Día cerrado
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div>
+                  <h3>Configuración de entregas</h3>
+
+                  <label>Coste de envío</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="admin-input"
+                    value={storeSettings.deliveryFee}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      deliveryFee: Number(e.target.value)
+                    })}
+                  />
+
+                  <label>Mínimo para envío gratis</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="admin-input"
+                    value={storeSettings.freeShippingMinimum}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      freeShippingMinimum: Number(e.target.value)
+                    })}
+                  />
+
+                  <label>Hora límite para entrega el mismo día</label>
+                  <input
+                    type="time"
+                    className="admin-input"
+                    value={storeSettings.sameDayCutoff}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      sameDayCutoff: e.target.value
+                    })}
+                  />
+
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={storeSettings.sameDayEnabled}
+                      onChange={(e) => setStoreSettings({
+                        ...storeSettings,
+                        sameDayEnabled: e.target.checked
+                      })}
+                    />
+                    {" "}Permitir entregas el mismo día
+                  </label>
+
+                  <label>Zonas de reparto</label>
+                  <textarea
+                    className="admin-input"
+                    rows={3}
+                    value={storeSettings.deliveryZones}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      deliveryZones: e.target.value
+                    })}
+                    placeholder="Escribe las zonas de reparto"
+                  />
+                </div>
+
+                <div>
+                  <h3>Preferencias</h3>
+
+                  <label>Medio de contacto preferido</label>
+                  <select
+                    className="admin-input"
+                    value={storeSettings.preferredContact}
+                    onChange={(e) => setStoreSettings({
+                      ...storeSettings,
+                      preferredContact: e.target.value
+                    })}
+                  >
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="phone">Teléfono</option>
+                    <option value="both">Ambos</option>
+                  </select>
+
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={storeSettings.orderNotifications}
+                      onChange={(e) => setStoreSettings({
+                        ...storeSettings,
+                        orderNotifications: e.target.checked
+                      })}
+                    />
+                    {" "}Activar avisos de nuevos pedidos
+                  </label>
+
+                  <p className="admin-muted">
+                    Los pedidos se cobrarán en efectivo al recibirlos.
+                    No se realizan pagos por Internet.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={saveSettings}
+                  disabled={savingSettings}
+                  style={{
+                    background: "#15803d",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "13px 20px",
+                    fontWeight: 600,
+                    cursor: savingSettings ? "wait" : "pointer"
+                  }}
+                >
+                  {savingSettings
+                    ? "Guardando..."
+                    : "Guardar configuración"}
+                </button>
+              </div>
+            )}
           </section>
         )}
 
