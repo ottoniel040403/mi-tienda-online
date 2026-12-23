@@ -1574,6 +1574,38 @@ async function getStoreSettings(env: Env): Promise<Response> {
       )
     `).run();
 
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS customer_wallets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        customer_phone TEXT NOT NULL UNIQUE,
+        customer_name TEXT NOT NULL DEFAULT '',
+        balance_cents INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS reward_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        wallet_id INTEGER NOT NULL,
+        order_id INTEGER,
+        transaction_type TEXT NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (wallet_id) REFERENCES customer_wallets(id),
+        FOREIGN KEY (order_id) REFERENCES orders(id)
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      CREATE UNIQUE INDEX IF NOT EXISTS
+      idx_reward_order_once
+      ON reward_transactions(order_id)
+      WHERE transaction_type = 'earned'
+    `).run();
+
     const result = await env.DB.prepare(`
       SELECT settings_json
       FROM store_settings
@@ -1598,7 +1630,6 @@ async function getStoreSettings(env: Env): Promise<Response> {
     return jsonError("No se pudo cargar la configuración de la tienda.", 500);
   }
 }
-
 async function saveStoreSettings(
   request: Request,
   env: Env
