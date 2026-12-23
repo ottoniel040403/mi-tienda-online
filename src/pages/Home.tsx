@@ -125,6 +125,24 @@ export default function Home() {
                   zIndex: 9999
                 }}
               >
+               <a
+                  href="#recompensas"
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#166534",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <span style={{ fontSize: "19px" }}>🎁</span>
+                  Mis recompensas
+                </a>
+
                 <a
                   href="/admin"
                   onClick={() => setMenuOpen(false)}
