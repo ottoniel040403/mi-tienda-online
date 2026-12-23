@@ -530,14 +530,13 @@ async function createProduct(
         category_id, stock, minimum_stock, image_url,
         featured, active, created_at, updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     `).bind(
       input.name,
       input.description,
       input.priceCents,
       input.costCents,
       input.categoryId,
-      input.stock,
       input.minimumStock,
       input.imageUrl,
       input.featured ? 1 : 0,
@@ -578,7 +577,7 @@ async function updateProduct(
     const result = await env.DB.prepare(`
       UPDATE products SET
         name = ?, description = ?, price_cents = ?,
-        cost_cents = ?, category_id = ?, stock = ?,
+        cost_cents = ?, category_id = ?,
         minimum_stock = ?, image_url = ?, featured = ?,
         active = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
@@ -588,7 +587,6 @@ async function updateProduct(
       input.priceCents,
       input.costCents,
       input.categoryId,
-      input.stock,
       input.minimumStock,
       input.imageUrl,
       input.featured ? 1 : 0,
