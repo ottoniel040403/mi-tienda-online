@@ -330,6 +330,7 @@ export default function Admin() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderFilter, setOrderFilter] = useState("all");
+  const [statsPeriod, setStatsPeriod] = useState<"today" | "week" | "month">("today");
   const [selectedOrderId, setSelectedOrderId] =
     useState<number | null>(null);
   const [orderStatusDraft, setOrderStatusDraft] = useState("new");
@@ -752,168 +753,7 @@ export default function Admin() {
       setSaving(false);
     }
   }
-  async function deactivateProduct(product: Product) {
-    const confirmed = window.confirm(
-      `¿Quieres desactivar el producto "${product.name}"?`
-    );
-
-    if (!confirmed) return;
-
-    setError("");
-    setNotice("");
-
-    try {
-      const response = await fetch(
-        `/api/admin/products/${product.id}`,
-        {
-          method: "DELETE",
-          credentials: "same-origin"
-        }
-      );
-
-      const data: MutationResponse = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error ??
-          data.message ??
-          "No se pudo desactivar el producto."
-        );
-      }
-
-      setNotice("Producto desactivado correctamente.");
-      await loadProducts();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo desactivar el producto."
-      );
-    }
-  }
-
-  function startNewCategory() {
-    setEditingCategoryId(null);
-    setCategoryForm(emptyCategoryForm);
-    setShowCategoryForm(true);
-    setNotice("");
-    setError("");
-  }
-
-  function startEditingCategory(category: Category) {
-    setEditingCategoryId(category.id);
-    setCategoryForm({ name: category.name });
-    setShowCategoryForm(true);
-    setNotice("");
-    setError("");
-
-    window.scrollTo({
-      top: 0,
-      behavior: "smooth"
-    });
-  }
-
-  function cancelCategoryForm() {
-    setShowCategoryForm(false);
-    setEditingCategoryId(null);
-    setCategoryForm(emptyCategoryForm);
-  }
-
-  async function saveCategory(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const name = categoryForm.name.trim();
-
-    if (!name || name.length > 100) {
-      setError(
-        "Introduce un nombre de categoría válido (máximo 100 caracteres)."
-      );
-      return;
-    }
-
-    setSavingCategory(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const editing = editingCategoryId !== null;
-
-      const response = await fetch(
-        editing
-          ? `/api/admin/categories/${editingCategoryId}`
-          : "/api/admin/categories",
-        {
-          method: editing ? "PUT" : "POST",
-          credentials: "same-origin",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({ name })
-        }
-      );
-
-      const data: MutationResponse = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error ??
-          data.message ??
-          "No se pudo guardar la categoría."
-        );
-      }
-
-      setNotice(
-        editing
-          ? "Categoría actualizada correctamente."
-          : "Categoría creada correctamente."
-      );
-
-      cancelCategoryForm();
-      await loadProducts();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo guardar la categoría."
-      );
-    } finally {
-      setSavingCategory(false);
-    }
-  }
-
-  async function toggleCategory(category: Category) {
-    const isActive = category.active === 1;
-
-    const confirmed = window.confirm(
-      isActive
-        ? `¿Quieres desactivar la categoría "${category.name}"? Los productos asociados se conservarán, pero dejarán de aparecer en el catálogo público.`
-        : `¿Quieres activar nuevamente la categoría "${category.name}"?`
-    );
-
-    if (!confirmed) return;
-
-    setError("");
-    setNotice("");
-
-    try {
-      const response = await fetch(
-        isActive
-          ? `/api/admin/categories/${category.id}`
-          : `/api/admin/categories/${category.id}/activate`,
-        {
-          method: isActive ? "DELETE" : "PATCH",
-          credentials: "same-origin"
-        }
-      );
-
-      const data: MutationResponse = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error ??
-          data.message ??
-          "No se pudo cambiar el estado de la categoría."
-        );
+  );
       }
 
       setNotice(
@@ -1057,6 +897,60 @@ export default function Admin() {
   const newOrdersCount = orders.filter(
     order => order.status === "new"
   ).length;
+
+  // Estadísticas calculadas a partir de los pedidos cargados.
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfWeek = new Date(startOfToday);
+  startOfWeek.setDate(startOfWeek.getDate() - 6);
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const periodStart =
+    statsPeriod === "today" ? startOfToday :
+    statsPeriod === "week" ? startOfWeek : startOfMonth;
+
+  const periodOrders = orders.filter(order => {
+    const date = new Date(order.created_at.replace(" ", "T"));
+    return !Number.isNaN(date.getTime()) && date >= periodStart;
+  });
+
+  const deliveredOrders = periodOrders.filter(order => order.status === "delivered");
+  const pendingOrders = periodOrders.filter(
+    order => !["delivered", "cancelled", "not_delivered"].includes(order.status)
+  );
+
+  const totalSales = deliveredOrders.reduce(
+    (sum, order) => sum + (order.subtotal_cents ?? 0), 0
+  );
+
+  const estimatedCosts = deliveredOrders.reduce(
+    (sum, order) => sum + (order.items ?? []).reduce((itemSum, item) => {
+      const product = products.find(current => current.id === item.product_id);
+      const unitCostCents = Math.round((product?.cost ?? 0) * 100);
+      return itemSum + unitCostCents * item.quantity;
+    }, 0), 0
+  );
+
+  const estimatedProfit = totalSales - estimatedCosts;
+
+  const topProducts = (() => {
+    const sales: Record<string, { name: string; quantity: number; revenue: number }> = {};
+    deliveredOrders.forEach(order => {
+      (order.items ?? []).forEach(item => {
+        const name = item.product_name ?? "Producto sin nombre";
+        if (!sales[name]) sales[name] = { name, quantity: 0, revenue: 0 };
+        sales[name].quantity += item.quantity;
+        sales[name].revenue += item.unit_price_cents * item.quantity;
+      });
+    });
+    return Object.values(sales)
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 5);
+  })();
+
+  const periodLabel =
+    statsPeriod === "today" ? "Hoy" :
+    statsPeriod === "week" ? "Últimos 7 días" : "Este mes";
 
   function formatMovementDate(dateValue: string) {
     const date = new Date(dateValue.replace(" ", "T"));
@@ -1710,42 +1604,94 @@ export default function Admin() {
 
         {activeSection === "overview" && (
           <>
-            <div className="admin-stat-grid">
-              {[
-                {
-                  label: "Productos activos",
-                  value: activeProducts.length
-                },
-                {
-                  label: "Productos inactivos",
-                  value: inactiveProducts.length
-                },
-                {
-                  label: "Stock bajo",
-                  value: lowStockProducts.length
-                },
-                {
-                  label: "Categorías activas",
-                  value: activeCategories.length
-                },
-                {
-                  label: "Pedidos recibidos",
-                  value: orders.length
-                },
-                {
-                  label: "Pedidos nuevos",
-                  value: newOrdersCount
-                }
-              ].map(item => (
-                <div
-                  className="admin-stat-card"
-                  key={item.label}
-                >
-                  <p>{item.label}</p>
-                  <strong>{item.value}</strong>
+            <section style={cardStyle}>
+              <div style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+            gap: "12px",
+                marginBottom: "18px"
+              }}>
+                <div>
+                  <h2 className="admin-section-heading">Estadísticas de ventas</h2>
+                  <p className="admin-muted">Resumen del rendimiento de tu tienda.</p>
                 </div>
-              ))}
-            </div>
+                <select
+                  value={statsPeriod}
+                  onChange={event => setStatsPeriod(event.target.value as "today" | "week" | "month")}
+                  style={{ ...inputStyle, width: "auto", minWidth: "145px", marginTop: 0 }}
+                >
+                  <option value="today">Hoy</option>
+                  <option value="week">Últimos 7 días</option>
+                  <option value="month">Este mes</option>
+                </select>
+              </div>
+              <div className="admin-stat-grid">
+                {[
+                  { label: "Ventas realizadas", value: formatMoney(totalSales), detail: periodLabel },
+                  { label: "Pedidos entregados", value: deliveredOrders.length, detail: "Pedidos completados" },
+                  { label: "Pedidos pendientes", value: pendingOrders.length, detail: "Por completar" },
+                  { label: "Costos estimados", value: formatMoney(estimatedCosts), detail: "Costo de productos vendidos" },
+                  { label: "Ganancia estimada", value: formatMoney(estimatedProfit), detail: "Ventas menos costo de productos" },
+                  { label: "Pedidos recibidos", value: periodOrders.length, detail: periodLabel }
+                ].map(item => (
+                  <div className="admin-stat-card" key={item.label}>
+                    <p>{item.label}</p>
+                    <strong style={{ fontSize: "25px" }}>{item.value}</strong>
+                    <span style={{
+                      display: "block",
+                      color: "#9ca3af",
+                      fontSize: "11px",
+                      marginTop: "7px"
+                    }}>
+                      {item.detail}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section style={cardStyle}>
+              <h2 className="admin-section-heading">Productos más vendidos</h2>
+              <p className="admin-muted">
+                Productos vendidos en pedidos entregados durante {periodLabel.toLowerCase()}.
+              </p>
+              {topProducts.length === 0 ? (
+                <p className="admin-muted">Todavía no hay ventas entregadas en este período.</p>
+              ) : (
+                <div style={{ display: "grid", gap: "12px", marginTop: "15px" }}>
+                  {topProducts.map((product, index) => (
+                    <div
+                      key={product.name}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                        padding: "13px",
+                        background: "#f9fafb",
+                        border: "1px solid #e5e7eb",
+                        borderRadius: "10px"
+                      }}
+                    >
+                      <div>
+                        <strong style={{ color: "#166534" }}>
+                          {index + 1}. {product.name}
+                        </strong>
+                        <p style={{ margin: "5px 0 0", color: "#6b7280", fontSize: "12px" }}>
+                          {product.quantity} unidades vendidas
+                        </p>
+                      </div>
+                      <strong style={{ color: "#166534" }}>
+                        {formatMoney(product.revenue)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             <section style={cardStyle}>
               <h2 className="admin-section-heading">
@@ -2206,7 +2152,7 @@ export default function Admin() {
                           ) : (
                             <div style={{ overflowX: "auto" }}>
                               <table style={{
-                                width: "100%",
+                              width: "100%",
                                 minWidth: "430px",
                                 borderCollapse: "collapse",
                                 fontSize: "13px"
@@ -2795,6 +2741,7 @@ export default function Admin() {
                       setMovementFilter(event.target.value)
                     }
                     style={inputStyle}
+                  />
                   >
                     <option value="all">
                       Todos los movimientos
