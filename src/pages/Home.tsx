@@ -243,16 +243,161 @@ export default function Home() {
         />
       </div>
 
-      <section className="benefits">
-        <div className="benefit">
-          <Truck size={28} />
+     <section
+        id="recompensas"
+        style={{
+          margin: "40px 0",
+          padding: "28px 22px",
+          background: "#f0fdf4",
+          border: "1px solid #bbf7d0",
+          borderRadius: "18px"
+        }}
+      >
+        <div style={{ textAlign: "center", marginBottom: "22px" }}>
+          <span style={{ fontSize: "32px" }}>🎁</span>
 
-          <div>
-            <strong>Entrega a domicilio</strong>
-            <small>Recibe tus compras en casa.</small>
-          </div>
+          <h2 style={{ color: "#166534", margin: "8px 0" }}>
+            Mi billetera de recompensas
+          </h2>
+
+          <p style={{ color: "#4b5563", margin: 0 }}>
+            Consulta los créditos que has acumulado con tus compras.
+          </p>
         </div>
 
+        <div style={{ maxWidth: "420px", margin: "0 auto" }}>
+          <label
+            htmlFor="wallet-phone"
+            style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}
+          >
+            Número de teléfono
+          </label>
+
+          <input
+            id="wallet-phone"
+            type="tel"
+            value={walletPhone}
+            onChange={(event) => setWalletPhone(event.target.value)}
+            placeholder="Introduce tu teléfono"
+            style={{
+              width: "100%",
+              padding: "13px",
+              border: "1px solid #d1d5db",
+              borderRadius: "9px",
+              marginBottom: "15px",
+              boxSizing: "border-box"
+            }}
+          />
+
+          <label
+            htmlFor="wallet-order"
+            style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}
+          >
+            Número de pedido
+          </label>
+
+          <input
+            id="wallet-order"
+            type="text"
+            value={walletOrderNumber}
+            onChange={(event) => setWalletOrderNumber(event.target.value)}
+            placeholder="Ejemplo: PED-..."
+            style={{
+              width: "100%",
+              padding: "13px",
+              border: "1px solid #d1d5db",
+              borderRadius: "9px",
+              marginBottom: "16px",
+              boxSizing: "border-box"
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={checkCustomerWallet}
+            disabled={walletLoading || !walletPhone.trim() || !walletOrderNumber.trim()}
+            style={{
+              width: "100%",
+              padding: "14px",
+              background: "#16a34a",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: "9px",
+              fontWeight: 700,
+              cursor: "pointer",
+              opacity: walletLoading ? 0.7 : 1
+            }}
+          >
+            {walletLoading ? "Consultando..." : "Consultar mis recompensas"}
+          </button>
+
+          {walletError && (
+            <p style={{ color: "#dc2626", marginTop: "14px" }}>
+              {walletError}
+            </p>
+          )}
+
+          {walletData && (
+            <div
+              style={{
+                marginTop: "22px",
+                padding: "20px",
+                background: "#ffffff",
+                borderRadius: "12px",
+                border: "1px solid #bbf7d0"
+              }}
+            >
+              <p style={{ margin: "0 0 8px", color: "#4b5563" }}>
+                Hola, {walletData.customerName}
+              </p>
+
+              <p style={{ margin: 0, color: "#166534" }}>
+                Tu saldo disponible:
+              </p>
+
+              <h2 style={{ margin: "6px 0 18px", color: "#166534" }}>
+                {(walletData.balanceCents / 100).toFixed(2)} CUP
+              </h2>
+
+              <h3 style={{ marginBottom: "10px" }}>
+                Movimientos recientes
+              </h3>
+
+              {walletTransactions.length === 0 ? (
+                <p style={{ color: "#6b7280" }}>
+                  Todavía no tienes movimientos de recompensas.
+                </p>
+              ) : (
+                walletTransactions.map((transaction, index) => (
+                  <div
+                    key={`${transaction.created_at}-${index}`}
+                    style={{
+                      padding: "10px 0",
+                      borderTop: "1px solid #e5e7eb"
+                    }}
+                  >
+                    <strong>
+                      {transaction.transaction_type === "earned"
+                        ? "Crédito ganado"
+                        : "Movimiento"}
+                    </strong>
+
+                    <p style={{ margin: "4px 0", color: "#166534" }}>
+                      {(transaction.amount_cents / 100).toFixed(2)} CUP
+                    </p>
+
+                    <small style={{ color: "#6b7280" }}>
+                      {transaction.description} · {transaction.created_at}
+                    </small>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="benefits">
         <div className="benefit">
           <Clock size={28} />
 
