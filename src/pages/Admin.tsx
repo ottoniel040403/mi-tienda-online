@@ -376,8 +376,7 @@ export default function Admin() {
   const [storeSettings, setStoreSettings] =
     useState<StoreSettings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(false);
-  const [savingSettings, setSavingSettings] = useState(false);
-
+ 
   useEffect(() => {
     let active = true;
 
@@ -414,13 +413,48 @@ export default function Admin() {
     };
   }, []);
 
-  useEffect(() => {
+ useEffect(() => {
     if (authenticated) {
       void loadProducts();
       void loadMovements();
       void loadOrders();
+      void loadSettings();
     }
   }, [authenticated]);
+
+  async function loadSettings() {
+    setLoadingSettings(true);
+
+    try {
+      const response = await fetch("/api/admin/settings", {
+        method: "GET",
+        credentials: "same-origin"
+      });
+
+      const data: StoreSettingsResponse = await response.json();
+
+      if (!response.ok || !data.success || !data.settings) {
+        throw new Error(
+          data.error ??
+          data.message ??
+          "No se pudo cargar la configuración de la tienda."
+        );
+      }
+
+      setStoreSettings({
+        ...storeSettings,
+        ...data.settings
+      } as StoreSettings);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo cargar la configuración."
+      );
+    } finally {
+      setLoadingSettings(false);
+    }
+  }
 
   async function loadProducts() {
     setLoadingProducts(true);
