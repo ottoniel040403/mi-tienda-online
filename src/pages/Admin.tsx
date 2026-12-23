@@ -2674,6 +2674,62 @@ export default function Admin() {
                   />
                 </label>
 
+               {(
+                  movementForm.movementType === "entry" ||
+                  movementForm.movementType === "return"
+                ) && (
+                  <>
+                    <label style={labelStyle}>
+                      Coste unitario
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={movementForm.unitCost}
+                        onChange={event =>
+                          setMovementForm(current => ({
+                            ...current,
+                            unitCost: event.target.value
+                          }))
+                        }
+                        placeholder="Ej. 2.50"
+                        style={inputStyle}
+                      />
+                    </label>
+
+                    <label style={labelStyle}>
+                      Número de lote
+                      <input
+                        type="text"
+                        value={movementForm.lotNumber}
+                        onChange={event =>
+                          setMovementForm(current => ({
+                            ...current,
+                            lotNumber: event.target.value
+                          }))
+                        }
+                        placeholder="Ej. LOTE-001"
+                        style={inputStyle}
+                      />
+                    </label>
+
+                    <label style={labelStyle}>
+                      Fecha de vencimiento
+                      <input
+                        type="date"
+                        value={movementForm.expirationDate}
+                        onChange={event =>
+                          setMovementForm(current => ({
+                            ...current,
+                            expirationDate: event.target.value
+                          }))
+                        }
+                        style={inputStyle}
+                      />
+                    </label>
+                  </>
+                )}
+
                 <label style={labelStyle}>
                   Nota o descripción (opcional)
                   <textarea
@@ -2692,7 +2748,6 @@ export default function Admin() {
                     }}
                   />
                 </label>
-
                 <button
                   type="submit"
                   disabled={
