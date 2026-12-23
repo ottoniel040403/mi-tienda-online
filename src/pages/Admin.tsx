@@ -1145,11 +1145,10 @@ export default function Admin() {
       icon: Users,
       soon: true
     },
-    {
+   {
       id: "reports" as const,
       label: "Reportes",
-      icon: BarChart3,
-      soon: true
+      icon: BarChart3
     },
     {
       id: "settings" as const,
