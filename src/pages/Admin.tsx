@@ -3422,21 +3422,101 @@ export default function Admin() {
           </section>
         )}
 
-        {activeSection === "reports" && (
+       {activeSection === "reports" && (
           <section style={cardStyle}>
-            <BarChart3 size={30} color="#15803d" />
+            <div className="admin-action-row">
+              <div>
+                <h2 className="admin-section-heading">
+                  Reportes y estadísticas
+                </h2>
+                <p className="admin-muted">
+                  Consulta las ventas, los costes, las ganancias y los productos más vendidos.
+                </p>
+              </div>
 
-            <h2 className="admin-section-heading">
-              Reportes y estadísticas
-            </h2>
+              <select
+                aria-label="Periodo del reporte"
+                value={statsPeriod}
+                onChange={event =>
+                  setStatsPeriod(event.target.value as "today" | "week" | "month")
+                }
+                style={{
+                  ...inputStyle,
+                  width: "auto",
+                  minWidth: "150px",
+                  marginTop: 0
+                }}
+              >
+                <option value="today">Hoy</option>
+                <option value="week">Últimos 7 días</option>
+                <option value="month">Este mes</option>
+              </select>
+            </div>
 
-            <p className="admin-muted">
-              Esta sección se desarrollará en una próxima fase con informes
-              de ventas, ingresos, costes y productos más vendidos.
+            <div className="admin-stat-grid" style={{ marginTop: "18px" }}>
+              {[
+                { label: "Ventas realizadas", value: formatMoney(totalSales) },
+                { label: "Pedidos entregados", value: deliveredOrders.length },
+                { label: "Pedidos pendientes", value: pendingOrders.length },
+                { label: "Costes estimados", value: formatMoney(estimatedCosts) },
+                { label: "Ganancia estimada", value: formatMoney(estimatedProfit) },
+                { label: "Pedidos recibidos", value: periodOrders.length }
+              ].map(item => (
+                <div className="admin-stat-card" key={item.label}>
+                  <p>{item.label}</p>
+                  <strong>{item.value}</strong>
+                </div>
+              ))}
+            </div>
+
+            <h3 style={{
+              color: "#14532d",
+              margin: "24px 0 12px",
+              fontSize: "16px"
+            }}>
+              Productos más vendidos
+            </h3>
+
+            {topProducts.length === 0 ? (
+              <p className="admin-muted">
+                Todavía no hay pedidos entregados en este periodo.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "8px" }}>
+                {topProducts.map((item, index) => (
+                  <div
+                    key={item.name}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      padding: "10px 12px",
+                      background: "#f9fafb",
+                      border: "1px solid #e5e7eb",
+                      borderRadius: "9px"
+                    }}
+                  >
+                    <span>{index + 1}. {item.name}</span>
+                    <strong style={{
+                      color: "#166534",
+                      whiteSpace: "nowrap"
+                    }}>
+                      {item.quantity} vendidos
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="admin-muted" style={{
+              marginTop: "16px",
+              fontSize: "12px"
+            }}>
+              Los costes y la ganancia son estimados usando el coste actual
+              de cada producto. No incluyen gastos generales ni reparto.
             </p>
           </section>
         )}
-
         {activeSection === "settings" && (
           <section style={cardStyle}>
             <Settings size={30} color="#15803d" />
