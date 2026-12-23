@@ -3298,7 +3298,7 @@ export default function Admin() {
                     />
                   </label>
 
-                  <label style={labelStyle}>
+                 <label style={labelStyle}>
                     Existencias
                     <input
                       type="number"
