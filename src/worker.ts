@@ -1217,13 +1217,134 @@ async function updateAdminOrderStatus(
   ) return jsonError("El estado del pedido no es válido.");
 
   try {
-    const result = await env.DB.prepare(`
-      UPDATE orders SET status = ?
+    const order = await env.DB.prepare(`
+      SELECT
+        id,
+        customer_name,
+        customer_phone,
+        subtotal_cents,
+        status
+      FROM orders
+      WHERE id = ?
+    `).bind(orderId).first<{
+      id: number;
+      customer_name: string;
+      customer_phone: string;
+      subtotal_cents: number;
+      status: string;
+    }>();
+
+    if (!order) {
+      return jsonError("No se encontró el pedido.", 404);
+    }
+
+    await env.DB.prepare(`
+      UPDATE orders
+      SET status = ?
       WHERE id = ?
     `).bind(body.status, orderId).run();
 
-    if ((result.meta?.changes ?? 0) === 0) {
-      return jsonError("No se encontró el pedido.", 404);
+    if (body.status === "delivered") {
+      const settingsResult = await env.DB.prepare(`
+        SELECT settings_json
+        FROM store_settings
+        WHERE id = 1
+      `).first<{ settings_json: string }>();
+
+      const savedSettings = settingsResult?.settings_json
+        ? JSON.parse(settingsResult.settings_json)
+        : {};
+
+      const settings = {
+        ...DEFAULT_STORE_SETTINGS,
+        ...savedSettings
+      };
+
+      const phone = order.customer_phone.replace(/[^\d+]/g, "");
+      const spendAmount = Number(settings.rewardSpendAmount);
+      const creditAmount = Number(settings.rewardCreditAmount);
+
+      if (
+        settings.rewardsEnabled &&
+        phone.length >= 7 &&
+        Number.isFinite(spendAmount) &&
+        spendAmount > 0 &&
+        Number.isFinite(creditAmount) &&
+        creditAmount > 0
+      ) {
+        const rewardCents =
+          Math.floor(
+            order.subtotal_cents / (spendAmount * 100)
+          ) * creditAmount * 100;
+
+        if (rewardCents > 0) {
+          await env.DB.prepare(`
+            INSERT INTO customer_wallets (
+              customer_phone,
+              customer_name
+            )
+            VALUES (?, ?)
+            ON CONFLICT(customer_phone)
+            DO UPDATE SET
+              customer_name = CASE
+                WHEN excluded.customer_name != ''
+                THEN excluded.customer_name
+                ELSE customer_wallets.customer_name
+              END,
+              updated_at = CURRENT_TIMESTAMP
+          `).bind(
+            phone,
+            order.customer_name
+          ).run();
+
+          const wallet = await env.DB.prepare(`
+            SELECT id
+            FROM customer_wallets
+            WHERE customer_phone = ?
+          `).bind(phone).first<{ id: number }>();
+
+          if (wallet) {
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO reward_transactions (
+                wallet_id,
+                order_id,
+                transaction_type,
+                amount_cents,
+                description
+              )
+              SELECT
+                ?,
+                id,
+                'earned',
+                ?,
+                ?
+              FROM orders
+              WHERE id = ?
+                AND status = 'delivered'
+            `).bind(
+              wallet.id,
+              rewardCents,
+              `Recompensa por el pedido #${orderId}`,
+              orderId
+            ).run();
+
+            await env.DB.prepare(`
+              UPDATE customer_wallets
+              SET
+                balance_cents = (
+                  SELECT COALESCE(SUM(amount_cents), 0)
+                  FROM reward_transactions
+                  WHERE wallet_id = ?
+                ),
+                updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(
+              wallet.id,
+              wallet.id
+            ).run();
+          }
+        }
+      }
     }
 
     return json({
