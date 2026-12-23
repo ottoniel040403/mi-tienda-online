@@ -3298,20 +3298,22 @@ export default function Admin() {
                     />
                   </label>
 
-                 <label style={labelStyle}>
-                    Existencias
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={form.stock}
-                      onChange={event =>
-                        updateForm("stock", event.target.value)
-                      }
-                      required
-                      style={inputStyle}
-                    />
-                  </label>
+                <div style={{
+                    padding: "12px",
+                    border: "1px solid #bbf7d0",
+                    borderRadius: "10px",
+                    background: "#f0fdf4",
+                    color: "#166534",
+                    fontSize: "13px",
+                    lineHeight: 1.5
+                  }}>
+                    <strong>Gestión de existencias</strong>
+                    <p style={{ margin: "5px 0 0" }}>
+                      Las existencias se agregarán y descontarán desde el
+                      módulo de Inventario. Así el stock general y los lotes
+                      permanecerán sincronizados.
+                    </p>
+                  </div>
 
                   <label style={labelStyle}>
                     Stock mínimo
