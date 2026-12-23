@@ -972,6 +972,10 @@ export default function Admin() {
     setSavingMovement(true);
 
     try {
+     const isInboundMovement =
+        movementForm.movementType === "entry" ||
+        movementForm.movementType === "return";
+
       const payload = {
         productId,
         movementType: movementForm.movementType,
@@ -981,6 +985,14 @@ export default function Admin() {
           ? {
               adjustmentDirection:
                 movementForm.adjustmentDirection
+            }
+          : {}),
+        ...(isInboundMovement
+          ? {
+              unitCost: movementForm.unitCost.trim(),
+              lotNumber: movementForm.lotNumber.trim(),
+              expirationDate:
+                movementForm.expirationDate || null
             }
           : {})
       };
