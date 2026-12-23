@@ -127,6 +127,37 @@ interface MovementsResponse {
   message?: string;
 }
 
+interface StoreSettings {
+  storeName: string;
+  description: string;
+  phone: string;
+  whatsapp: string;
+  address: string;
+  currency: string;
+  timezone: string;
+  openingHours: {
+    [day: string]: {
+      open: string;
+      close: string;
+      closed: boolean;
+    };
+  };
+  deliveryFee: number;
+  freeShippingMinimum: number;
+  sameDayCutoff: string;
+  sameDayEnabled: boolean;
+  deliveryZones: string;
+  preferredContact: string;
+  orderNotifications: boolean;
+}
+
+interface StoreSettingsResponse {
+  success: boolean;
+  settings?: StoreSettings;
+  error?: string;
+  message?: string;
+}
+
 interface MovementForm {
   productId: string;
   movementType: MovementType;
