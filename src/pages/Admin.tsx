@@ -364,7 +364,7 @@ export default function Admin() {
   const [movementFilter, setMovementFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
 
-  const [orders, setOrders] = useState<Order[]>([]);
+ const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderFilter, setOrderFilter] = useState("all");
   const [statsPeriod, setStatsPeriod] = useState<"today" | "week" | "month">("today");
@@ -372,6 +372,11 @@ export default function Admin() {
     useState<number | null>(null);
   const [orderStatusDraft, setOrderStatusDraft] = useState("new");
   const [savingOrderStatus, setSavingOrderStatus] = useState(false);
+
+  const [storeSettings, setStoreSettings] =
+    useState<StoreSettings | null>(null);
+  const [loadingSettings, setLoadingSettings] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
     let active = true;
