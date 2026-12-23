@@ -1536,6 +1536,120 @@ async function listInventoryMovements(
   }
 }
 
+const DEFAULT_STORE_SETTINGS = {
+  storeName: "",
+  description: "",
+  phone: "",
+  whatsapp: "",
+  address: "",
+  currency: "USD",
+  timezone: "America/Puerto_Rico",
+  openingHours: {
+    monday: { open: "08:00", close: "18:00", closed: false },
+    tuesday: { open: "08:00", close: "18:00", closed: false },
+    wednesday: { open: "08:00", close: "18:00", closed: false },
+    thursday: { open: "08:00", close: "18:00", closed: false },
+    friday: { open: "08:00", close: "18:00", closed: false },
+    saturday: { open: "08:00", close: "18:00", closed: false },
+    sunday: { open: "08:00", close: "18:00", closed: true }
+  },
+  deliveryFee: 0,
+  freeShippingMinimum: 0,
+  sameDayCutoff: "16:00",
+  sameDayEnabled: true,
+  deliveryZones: "",
+  preferredContact: "whatsapp",
+  orderNotifications: true
+};
+
+async function getStoreSettings(env: Env): Promise<Response> {
+  try {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS store_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        settings_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).run();
+
+    const result = await env.DB.prepare(`
+      SELECT settings_json
+      FROM store_settings
+      WHERE id = 1
+    `).first<{ settings_json: string }>();
+
+    let savedSettings = {};
+
+    if (result?.settings_json) {
+      savedSettings = JSON.parse(result.settings_json);
+    }
+
+    return json({
+      success: true,
+      settings: {
+        ...DEFAULT_STORE_SETTINGS,
+        ...savedSettings
+      }
+    });
+  } catch (error) {
+    console.error("Error cargando configuración:", error);
+    return jsonError("No se pudo cargar la configuración de la tienda.", 500);
+  }
+}
+
+async function saveStoreSettings(
+  request: Request,
+  env: Env
+): Promise<Response> {
+  try {
+    const body = await readJson(request);
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return jsonError("Los datos de configuración no son válidos.");
+    }
+
+    const settings = {
+      ...DEFAULT_STORE_SETTINGS,
+      ...(body as Record<string, unknown>)
+    };
+
+    const settingsJson = JSON.stringify(settings);
+
+    if (settingsJson.length > 20000) {
+      return jsonError("La configuración es demasiado extensa.");
+    }
+
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS store_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        settings_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).run();
+
+    await env.DB.prepare(`
+      INSERT INTO store_settings (id, settings_json, updated_at)
+      VALUES (1, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        settings_json = excluded.settings_json,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(settingsJson).run();
+
+    return json({
+      success: true,
+      message: "Configuración de la tienda guardada correctamente.",
+      settings
+    });
+  } catch (error) {
+    console.error("Error guardando configuración:", error);
+    return jsonError("No se pudo guardar la configuración de la tienda.", 500);
+  }
+}
+
 async function handleRequest(
   request: Request,
   env: Env
