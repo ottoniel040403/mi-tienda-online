@@ -1542,7 +1542,7 @@ const DEFAULT_STORE_SETTINGS = {
   phone: "",
   whatsapp: "",
   address: "",
-  currency: "USD",
+  currency: "CUP",
   timezone: "America/Puerto_Rico",
   openingHours: {
     monday: { open: "08:00", close: "18:00", closed: false },
@@ -1559,9 +1559,11 @@ const DEFAULT_STORE_SETTINGS = {
   sameDayEnabled: true,
   deliveryZones: "",
   preferredContact: "whatsapp",
-  orderNotifications: true
+  orderNotifications: true,
+  rewardsEnabled: true,
+  rewardSpendAmount: 100,
+  rewardCreditAmount: 1
 };
-
 async function getStoreSettings(env: Env): Promise<Response> {
   try {
     await env.DB.prepare(`
