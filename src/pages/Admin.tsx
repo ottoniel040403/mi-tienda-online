@@ -149,6 +149,9 @@ interface StoreSettings {
   deliveryZones: string;
   preferredContact: string;
   orderNotifications: boolean;
+  rewardsEnabled: boolean;
+  rewardSpendAmount: number;
+  rewardCreditAmount: number;
 }
 
 interface StoreSettingsResponse {
