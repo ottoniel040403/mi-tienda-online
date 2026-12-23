@@ -907,19 +907,7 @@ export default function Admin() {
         }
       );
 
-      const data: MutationResponse = await response.json();
-
      const data: MutationResponse = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error ??
-          data.message ??
-          "No se pudo cambiar el estado de la categoría."
-        );
-      }
-
-      const data: MutationResponse = await response.json();
 
       if (!response.ok || !data.success) {
         throw new Error(
