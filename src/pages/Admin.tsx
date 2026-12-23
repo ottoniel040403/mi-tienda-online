@@ -3970,7 +3970,7 @@ export default function Admin() {
                   />
                 </div>
 
-                <div>
+               <div>
                   <h3>Preferencias</h3>
 
                   <label>Medio de contacto preferido</label>
@@ -3998,6 +3998,65 @@ export default function Admin() {
                     />
                     {" "}Activar avisos de nuevos pedidos
                   </label>
+
+                  <div style={{
+                    marginTop: "22px",
+                    padding: "18px",
+                    border: "1px solid #d1fae5",
+                    borderRadius: "10px",
+                    background: "#f0fdf4"
+                  }}>
+                    <h3>Programa de recompensas</h3>
+
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={storeSettings.rewardsEnabled}
+                        onChange={(e) => setStoreSettings({
+                          ...storeSettings,
+                          rewardsEnabled: e.target.checked
+                        })}
+                      />
+                      {" "}Activar programa de recompensas
+                    </label>
+
+                    <div style={{ marginTop: "14px" }}>
+                      <label>Por cada cuánto dinero gastado (CUP)</label>
+                      <input
+                        className="admin-input"
+                        type="number"
+                        min="1"
+                        value={storeSettings.rewardSpendAmount}
+                        disabled={!storeSettings.rewardsEnabled}
+                        onChange={(e) => setStoreSettings({
+                          ...storeSettings,
+                          rewardSpendAmount: Number(e.target.value)
+                        })}
+                      />
+                    </div>
+
+                    <div style={{ marginTop: "14px" }}>
+                      <label>Crédito que recibe el cliente (CUP)</label>
+                      <input
+                        className="admin-input"
+                        type="number"
+                        min="0"
+                        value={storeSettings.rewardCreditAmount}
+                        disabled={!storeSettings.rewardsEnabled}
+                        onChange={(e) => setStoreSettings({
+                          ...storeSettings,
+                          rewardCreditAmount: Number(e.target.value)
+                        })}
+                      />
+                    </div>
+
+                    <p className="admin-muted">
+                      Ejemplo: por cada{" "}
+                      {storeSettings.rewardSpendAmount} CUP gastados,
+                      el cliente recibe{" "}
+                      {storeSettings.rewardCreditAmount} CUP de crédito.
+                    </p>
+                  </div>
 
                   <p className="admin-muted">
                     Los pedidos se cobrarán en efectivo al recibirlos.
