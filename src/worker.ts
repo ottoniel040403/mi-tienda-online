@@ -2136,22 +2136,7 @@ async function handleRequest(
     );
   }
 
-   // Verificación de Loader.io
-  const loaderioToken = "loaderio-c33365eafedd0bb9dfc9a6e0a4127af3";
-
-  if (
-    path === "/loaderio-c33365eafedd0bb9dfc9a6e0a4127af3.txt" ||
-    path === "/loaderio-c33365eafedd0bb9dfc9a6e0a4127af3.html" ||
-    path === "/loaderio-c33365eafedd0bb9dfc9a6e0a4127af3/"
-  ) {
-    return new Response(loaderioToken, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-store"
-      }
-    });
-  }
+  
 
   // Archivos y demás rutas de la aplicación
   return env.ASSETS.fetch(request);
