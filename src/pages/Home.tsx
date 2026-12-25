@@ -28,7 +28,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [walletPhone, setWalletPhone] = useState("");
-  const [walletOrderNumber, setWalletOrderNumber] = useState("");
+  const [walletPin, setWalletPin] = useState("");
   const [walletData, setWalletData] = useState<{
     customerName: string;
     balanceCents: number;
@@ -58,7 +58,7 @@ export default function Home() {
         },
         body: JSON.stringify({
           phone: walletPhone,
-          orderNumber: walletOrderNumber
+          pin: walletPin
         })
       });
 
@@ -320,18 +320,22 @@ export default function Home() {
           />
 
           <label
-            htmlFor="wallet-order"
+            htmlFor="wallet-pin"
             style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}
           >
-            Número de pedido
+            PIN de 6 dígitos
           </label>
 
           <input
-            id="wallet-order"
-            type="text"
-            value={walletOrderNumber}
-            onChange={(event) => setWalletOrderNumber(event.target.value)}
-            placeholder="Ejemplo: PED-..."
+            id="wallet-pin"
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={walletPin}
+            onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="••••••"
+            autoComplete="off"
             style={{
               width: "100%",
               padding: "13px",
@@ -345,7 +349,7 @@ export default function Home() {
           <button
             type="button"
             onClick={checkCustomerWallet}
-            disabled={walletLoading || !walletPhone.trim() || !walletOrderNumber.trim()}
+            disabled={walletLoading || !walletPhone.trim() || !/^\d{6}$/.test(walletPin)}
             style={{
               width: "100%",
               padding: "14px",
@@ -409,7 +413,9 @@ export default function Home() {
                     <strong>
                       {transaction.transaction_type === "earned"
                         ? "Crédito ganado"
-                        : "Movimiento"}
+                        : transaction.transaction_type === "spent"
+                          ? "Pago con recompensas"
+                          : "Movimiento"}
                     </strong>
 
                     <p style={{ margin: "4px 0", color: "#166534" }}>
