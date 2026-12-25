@@ -1087,8 +1087,8 @@ async function listAdminOrders(env: Env): Promise<Response> {
     const result = await env.DB.prepare(`
       SELECT
         id, order_number, customer_name,
-        customer_phone AS phone,
-        delivery_address AS address,
+        customer_phone, customer_phone AS phone,
+        delivery_address, delivery_address AS address,
         locality, "references", delivery_notes,
         preferred_contact, delivery_date,
         subtotal_cents, shipping_cents, total_cents,
