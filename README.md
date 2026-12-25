@@ -76,3 +76,5 @@ El service worker solo almacena la carcasa básica de la aplicación; no sincron
 El proyecto usa Node.js, Vite y TypeScript. npm run build ejecuta TypeScript y Vite. No se ha ejecutado una compilación en este entorno; realiza el primer despliegue de prueba y comparte cualquier error exacto para corregirlo.
 
 Actualización del proyecto
+ENTORNO DE PRUEBAS - DESARROLLO
+Esta versión es privada y se utiliza para probar cambios antes de publicarlos.
