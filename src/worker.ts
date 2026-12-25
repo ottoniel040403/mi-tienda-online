@@ -1001,16 +1001,19 @@ async function createOrder(
       const phone = normalizeCustomerPhone(order.phone);
       const wallet = await env.DB.prepare(`
         SELECT id, balance_cents, pin_salt, pin_hash,
-          pin_failed_attempts, pin_locked_until
+          pin_failed_attempts, pin_locked_until, is_blocked
         FROM customer_wallets WHERE customer_phone = ?
       `).bind(phone).first<{
         id: number; balance_cents: number; pin_salt: string | null;
         pin_hash: string | null; pin_failed_attempts: number;
-        pin_locked_until: number;
+        pin_locked_until: number; is_blocked: number;
       }>();
 
       if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
-        return jsonError("No existe una billetera configurada para este teléfono. Crea primero tu PIN.", 404);
+        return jsonError("No existe una billetera aprobada para este teléfono. Solicita su creación al administrador.", 404);
+      }
+      if (wallet.is_blocked) {
+        return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
       }
       const now = Date.now();
       if (wallet.pin_locked_until > now) {
@@ -1896,6 +1899,7 @@ async function ensureWalletTables(env: Env): Promise<void> {
       pin_hash TEXT,
       pin_failed_attempts INTEGER NOT NULL DEFAULT 0,
       pin_locked_until INTEGER NOT NULL DEFAULT 0,
+      is_blocked INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
@@ -1906,7 +1910,8 @@ async function ensureWalletTables(env: Env): Promise<void> {
     "ALTER TABLE customer_wallets ADD COLUMN pin_salt TEXT",
     "ALTER TABLE customer_wallets ADD COLUMN pin_hash TEXT",
     "ALTER TABLE customer_wallets ADD COLUMN pin_failed_attempts INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE customer_wallets ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0"
+    "ALTER TABLE customer_wallets ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE customer_wallets ADD COLUMN is_blocked INTEGER NOT NULL DEFAULT 0"
   ];
   for (const sql of migrations) {
     try { await env.DB.prepare(sql).run(); } catch { /* La columna ya existe. */ }
@@ -1930,6 +1935,19 @@ async function ensureWalletTables(env: Env): Promise<void> {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_order_once
     ON reward_transactions(order_id)
     WHERE transaction_type = 'earned'
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS wallet_registration_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_phone TEXT NOT NULL,
+      customer_name TEXT NOT NULL DEFAULT '',
+      pin_salt TEXT NOT NULL,
+      pin_hash TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      reviewed_at TEXT
+    )
   `).run();
 }
 
@@ -1966,6 +1984,81 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
   );
 
   return base64UrlEncode(new Uint8Array(bits));
+}
+
+async function requestCustomerWallet(request: Request, env: Env): Promise<Response> {
+  try {
+    const body = await readJson(request);
+    if (!body || !validText(body.phone, 7, 40) || !validText(body.customerName, 2, 120) || !validCustomerPin(body.pin)) {
+      return jsonError("Introduce tu nombre, móvil y un PIN de 6 dígitos.");
+    }
+    const phone = normalizeCustomerPhone(body.phone);
+    if (phone.length < 7) return jsonError("El número de móvil no es válido.");
+    await ensureWalletTables(env);
+    const existing = await env.DB.prepare("SELECT id, is_blocked FROM customer_wallets WHERE customer_phone = ?").bind(phone).first<{id:number;is_blocked:number}>();
+    if (existing) return jsonError(existing.is_blocked ? "Ya existe una billetera bloqueada para ese móvil. Contacta con la tienda." : "Ya existe una billetera para ese móvil. Consulta tus recompensas.", 409);
+    const pending = await env.DB.prepare("SELECT id FROM wallet_registration_requests WHERE customer_phone = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(phone).first<{id:number}>();
+    if (pending) return jsonError("Ya tienes una solicitud pendiente de aprobación.", 409);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const saltText = base64UrlEncode(salt);
+    const pinHash = await hashCustomerPin(body.pin, salt);
+    const result = await env.DB.prepare(`INSERT INTO wallet_registration_requests (customer_phone, customer_name, pin_salt, pin_hash, status) VALUES (?, ?, ?, ?, 'pending')`).bind(phone, body.customerName.trim(), saltText, pinHash).run();
+    const settingsRow = await env.DB.prepare("SELECT settings_json FROM store_settings WHERE id = 1").first<{settings_json:string}>();
+    let whatsapp = "";
+    try { whatsapp = String(settingsRow?.settings_json ? JSON.parse(settingsRow.settings_json).whatsapp || "" : ""); } catch {}
+    const requestId = Number(result.meta?.last_row_id || 0);
+    return json({success:true, requestId, whatsapp, message:"Solicitud enviada. La tienda debe aprobar tu billetera antes de que puedas consultar tu saldo."});
+  } catch (error) {
+    console.error("Error solicitando billetera:", error);
+    return jsonError("No se pudo enviar la solicitud de billetera.", 500);
+  }
+}
+
+async function listAdminWallets(env: Env): Promise<Response> {
+  try {
+    await ensureWalletTables(env);
+    const requests = await env.DB.prepare(`SELECT id, customer_phone, customer_name, status, created_at, reviewed_at FROM wallet_registration_requests ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 300`).all();
+    const wallets = await env.DB.prepare(`SELECT id, customer_phone, customer_name, balance_cents, is_blocked, created_at, updated_at FROM customer_wallets ORDER BY id DESC LIMIT 500`).all();
+    return json({success:true, requests:requests.results ?? [], wallets:wallets.results ?? []});
+  } catch (error) {
+    console.error("Error listando billeteras:", error);
+    return jsonError("No se pudieron cargar las billeteras.", 500);
+  }
+}
+
+async function reviewWalletRequest(request: Request, env: Env, requestId: number): Promise<Response> {
+  try {
+    const body = await readJson(request);
+    if (!body || (body.action !== "approve" && body.action !== "reject")) return jsonError("Acción no válida.");
+    await ensureWalletTables(env);
+    const pending = await env.DB.prepare("SELECT id, customer_phone, customer_name, pin_salt, pin_hash, status FROM wallet_registration_requests WHERE id = ?").bind(requestId).first<{id:number;customer_phone:string;customer_name:string;pin_salt:string;pin_hash:string;status:string}>();
+    if (!pending) return jsonError("No se encontró la solicitud.", 404);
+    if (pending.status !== "pending") return jsonError("Esta solicitud ya fue revisada.", 409);
+    if (body.action === "approve") {
+      const existing = await env.DB.prepare("SELECT id FROM customer_wallets WHERE customer_phone = ?").bind(pending.customer_phone).first();
+      if (existing) return jsonError("Ya existe una billetera para ese teléfono.", 409);
+      await env.DB.prepare(`INSERT INTO customer_wallets (customer_phone, customer_name, balance_cents, pin_salt, pin_hash, is_blocked) VALUES (?, ?, 0, ?, ?, 0)`).bind(pending.customer_phone, pending.customer_name, pending.pin_salt, pending.pin_hash).run();
+    }
+    await env.DB.prepare("UPDATE wallet_registration_requests SET status = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(body.action === "approve" ? "approved" : "rejected", requestId).run();
+    return json({success:true,message:body.action === "approve" ? "Billetera aprobada." : "Solicitud rechazada."});
+  } catch (error) {
+    console.error("Error revisando solicitud de billetera:", error);
+    return jsonError("No se pudo procesar la solicitud.", 500);
+  }
+}
+
+async function setWalletBlocked(request: Request, env: Env, walletId: number): Promise<Response> {
+  const body = await readJson(request);
+  if (!body || typeof body.blocked !== "boolean") return jsonError("Estado de bloqueo no válido.");
+  try {
+    await ensureWalletTables(env);
+    const result = await env.DB.prepare("UPDATE customer_wallets SET is_blocked = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(body.blocked ? 1 : 0, walletId).run();
+    if ((result.meta?.changes ?? 0) === 0) return jsonError("No se encontró la billetera.", 404);
+    return json({success:true,message:body.blocked ? "Billetera bloqueada." : "Billetera desbloqueada."});
+  } catch (error) {
+    console.error("Error cambiando bloqueo de billetera:", error);
+    return jsonError("No se pudo cambiar el estado de la billetera.", 500);
+  }
 }
 
 async function setupCustomerPin(request: Request, env: Env): Promise<Response> {
@@ -2049,16 +2142,19 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
 
     const wallet = await env.DB.prepare(`
       SELECT id, customer_name, balance_cents, pin_salt, pin_hash,
-        pin_failed_attempts, pin_locked_until
+        pin_failed_attempts, pin_locked_until, is_blocked
       FROM customer_wallets WHERE customer_phone = ?
     `).bind(phone).first<{
       id:number; customer_name:string; balance_cents:number;
       pin_salt:string|null; pin_hash:string|null;
-      pin_failed_attempts:number; pin_locked_until:number;
+      pin_failed_attempts:number; pin_locked_until:number; is_blocked:number;
     }>();
 
     if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
-      return jsonError("No existe una billetera configurada para ese móvil. Crea primero tu PIN con un número de pedido.", 404);
+      return jsonError("No existe una billetera aprobada para ese móvil. Solicita su creación al administrador.", 404);
+    }
+    if (wallet.is_blocked) {
+      return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
     }
 
     const now = Date.now();
@@ -2157,9 +2253,14 @@ async function handleRequest(
     return listCategories(env);
   }
 
-  // Creación o actualización del PIN de la billetera.
+  // Solicitud pública de creación de billetera; requiere aprobación del administrador.
+  if (path === "/api/customer/wallet-request" && method === "POST") {
+    return requestCustomerWallet(request, env);
+  }
+
+  // Creación o actualización del PIN de la billetera (ruta de compatibilidad).
   if (path === "/api/customer/pin" && method === "POST") {
-    return setupCustomerPin(request, env);
+    return requestCustomerWallet(request, env);
   }
 
   // Consulta de la billetera: requiere móvil y PIN de seis dígitos.
@@ -2177,6 +2278,13 @@ async function handleRequest(
   if (path.startsWith("/api/admin/") && !adminSession) {
     return jsonError("Debes iniciar sesión como administrador.", 401);
   }
+
+  // Gestión administrativa de billeteras y solicitudes.
+  if (path === "/api/admin/wallets" && method === "GET") return listAdminWallets(env);
+  const walletRequestMatch = path.match(/^\/api\/admin\/wallet-requests\/(\d+)$/);
+  if (walletRequestMatch && method === "PATCH") return reviewWalletRequest(request, env, Number(walletRequestMatch[1]));
+  const walletBlockMatch = path.match(/^\/api\/admin\/wallets\/(\d+)\/block$/);
+  if (walletBlockMatch && method === "PATCH") return setWalletBlocked(request, env, Number(walletBlockMatch[1]));
 
   // Productos del administrador
   if (path === "/api/admin/products" && method === "GET") {
