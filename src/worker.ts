@@ -1744,6 +1744,17 @@ async function saveStoreSettings(
 }
 
 async function ensureWalletTables(env: Env): Promise<void> {
+  // La solicitud de billetera consulta store_settings para obtener el WhatsApp
+  // de la tienda. Crear la tabla aquí evita un error 500 si todavía no se
+  // ha abierto/guardado la configuración desde el panel de administración.
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS store_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      settings_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_wallets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
