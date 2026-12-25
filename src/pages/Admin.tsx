@@ -23,6 +23,7 @@ type AdminSection =
   | "categories"
   | "inventory"
   | "customers"
+  | "wallets"
   | "reports"
   | "settings";
 
@@ -337,6 +338,15 @@ function formatDate(value: string) {
   });
 }
 
+interface WalletRequestRow {
+  id: number; customer_phone: string; customer_name: string; status: string; created_at: string; reviewed_at?: string | null;
+}
+interface WalletRow {
+  id: number; customer_phone: string; customer_name: string; balance_cents: number; is_blocked: number; created_at: string; updated_at: string;
+}
+interface WalletsResponse { success: boolean; requests?: WalletRequestRow[]; wallets?: WalletRow[]; error?: string; message?: string; }
+
+
 export default function Admin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -386,6 +396,10 @@ export default function Admin() {
     useState<StoreSettings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [walletRequests, setWalletRequests] = useState<WalletRequestRow[]>([]);
+  const [wallets, setWallets] = useState<WalletRow[]>([]);
+  const [loadingWallets, setLoadingWallets] = useState(false);
+  const [savingWalletId, setSavingWalletId] = useState<number | null>(null);
  
   useEffect(() => {
     let active = true;
@@ -429,8 +443,52 @@ export default function Admin() {
       void loadMovements();
       void loadOrders();
       void loadSettings();
+      void loadWallets();
     }
   }, [authenticated]);
+
+  async function loadWallets() {
+    setLoadingWallets(true);
+    try {
+      const response = await fetch("/api/admin/wallets", { credentials: "same-origin" });
+      const data: WalletsResponse = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || data.message || "No se pudieron cargar las billeteras.");
+      setWalletRequests(data.requests ?? []);
+      setWallets(data.wallets ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error cargando billeteras.");
+    } finally { setLoadingWallets(false); }
+  }
+
+  async function reviewWalletRequest(id: number, action: "approve" | "reject") {
+    setSavingWalletId(id); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/admin/wallet-requests/${id}`, {
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action })
+      });
+      const data: MutationResponse = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || data.message || "No se pudo revisar la solicitud.");
+      setNotice(action === "approve" ? "Billetera aprobada correctamente." : "Solicitud rechazada.");
+      await loadWallets();
+    } catch (err) { setError(err instanceof Error ? err.message : "Error revisando solicitud."); }
+    finally { setSavingWalletId(null); }
+  }
+
+  async function toggleWalletBlock(wallet: WalletRow) {
+    setSavingWalletId(wallet.id); setError(""); setNotice("");
+    try {
+      const blocked = !Boolean(wallet.is_blocked);
+      const response = await fetch(`/api/admin/wallets/${wallet.id}/block`, {
+        method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ blocked })
+      });
+      const data: MutationResponse = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || data.message || "No se pudo cambiar el bloqueo.");
+      setNotice(blocked ? "Billetera bloqueada." : "Billetera desbloqueada.");
+      await loadWallets();
+    } catch (err) { setError(err instanceof Error ? err.message : "Error cambiando bloqueo."); }
+    finally { setSavingWalletId(null); }
+  }
+
 
  async function loadSettings() {
     setLoadingSettings(true);
@@ -1283,6 +1341,7 @@ export default function Admin() {
       icon: Users,
       soon: true
     },
+    { id: "wallets" as const, label: "Billeteras", icon: Users, badge: walletRequests.filter(item => item.status === "pending").length },
    {
       id: "reports" as const,
       label: "Reportes",
@@ -1303,6 +1362,7 @@ export default function Admin() {
     categories: "Gestión de categorías",
     inventory: "Control de inventario",
     customers: "Clientes",
+    wallets: "Billeteras de recompensas",
     reports: "Reportes",
     settings: "Configuración"
   };
@@ -2027,6 +2087,38 @@ export default function Admin() {
             {notice}
           </div>
         )}
+
+    {activeSection === "wallets" && (
+      <section style={{ display: "grid", gap: "22px" }}>
+        <div className="admin-action-row">
+          <div><h2 className="admin-section-heading">Billeteras de recompensas</h2><p className="admin-muted">Aprueba solicitudes, consulta las cuentas activas y bloquea o desbloquea billeteras.</p></div>
+          <button type="button" className="admin-secondary-button" onClick={loadWallets} disabled={loadingWallets}><RefreshCw size={16} /> {loadingWallets ? "Actualizando..." : "Actualizar"}</button>
+        </div>
+        <section style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Solicitudes pendientes ({walletRequests.filter(item => item.status === "pending").length})</h3>
+          {loadingWallets ? <p className="admin-muted">Cargando solicitudes...</p> : walletRequests.filter(item => item.status === "pending").length === 0 ? <p className="admin-muted">No hay solicitudes pendientes.</p> : walletRequests.filter(item => item.status === "pending").map(item => (
+            <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "14px", flexWrap: "wrap", padding: "14px 0", borderTop: "1px solid #e5e7eb" }}>
+              <div><strong>{item.customer_name}</strong><div className="admin-muted">{item.customer_phone} · Solicitud #{item.id} · {formatDate(item.created_at)}</div></div>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                <button type="button" className="admin-secondary-button" disabled={savingWalletId === item.id} onClick={() => reviewWalletRequest(item.id, "approve")}>Aprobar</button>
+                <button type="button" className="admin-danger-button" disabled={savingWalletId === item.id} onClick={() => reviewWalletRequest(item.id, "reject")}>Rechazar</button>
+              </div>
+            </div>
+          ))}
+          <h3 style={{ marginTop: "22px" }}>Solicitudes revisadas</h3>
+          {walletRequests.filter(item => item.status !== "pending").length === 0 ? <p className="admin-muted">Todavía no hay solicitudes revisadas.</p> : walletRequests.filter(item => item.status !== "pending").map(item => <div key={item.id} style={{ padding: "10px 0", borderTop: "1px solid #e5e7eb" }}><strong>{item.customer_name}</strong> · {item.customer_phone} · <span style={{ color: item.status === "approved" ? "#15803d" : "#b91c1c" }}>{item.status === "approved" ? "Aprobada" : "Rechazada"}</span></div>)}
+        </section>
+        <section style={cardStyle}>
+          <h3 style={{ marginTop: 0 }}>Billeteras aprobadas ({wallets.length})</h3>
+          {wallets.length === 0 ? <p className="admin-muted">Todavía no hay billeteras aprobadas.</p> : wallets.map(wallet => (
+            <div key={wallet.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "14px", flexWrap: "wrap", padding: "14px 0", borderTop: "1px solid #e5e7eb" }}>
+              <div><strong>{wallet.customer_name || "Cliente"}</strong><div className="admin-muted">{wallet.customer_phone} · Saldo: {(wallet.balance_cents / 100).toFixed(2)} · {wallet.is_blocked ? "BLOQUEADA" : "Activa"}</div></div>
+              <button type="button" className={wallet.is_blocked ? "admin-secondary-button" : "admin-danger-button"} disabled={savingWalletId === wallet.id} onClick={() => toggleWalletBlock(wallet)}>{wallet.is_blocked ? "Desbloquear" : "Bloquear billetera"}</button>
+            </div>
+          ))}
+        </section>
+      </section>
+    )}
 
     {activeSection === "overview" && (
           <>
