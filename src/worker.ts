@@ -257,7 +257,8 @@ async function verifySession(
   try {
     const parts = token.split(".");
     if (parts.length !== 2) return null;
-        const [payload, signature] = parts;
+
+    const [payload, signature] = parts;
     const expected = await signSession(payload, secret);
 
     if (signature !== expected) return null;
@@ -370,6 +371,7 @@ function adminLogout(): Response {
     { "Set-Cookie": expiredSessionCookie() }
   );
 }
+
 async function readProductInput(
   request: Request
 ): Promise<ProductInput | null> {
@@ -516,7 +518,8 @@ async function createProduct(
 ): Promise<Response> {
   const input = await readProductInput(request);
   if (!input) return jsonError("Los datos del producto no son válidos.");
-    if (
+
+  if (
     input.categoryId !== null &&
     !(await categoryExists(env, input.categoryId))
   ) return jsonError("La categoría seleccionada no existe.", 400);
@@ -776,7 +779,7 @@ async function deleteCategory(
 async function activateCategory(
   request: Request,
   env: Env,
-    id: number
+  id: number
 ): Promise<Response> {
   const body = await readJson(request);
   if (!body || typeof body.active !== "boolean") {
@@ -1036,7 +1039,7 @@ async function createOrder(
         product.id,
         product.stock,
         item.quantity
-              ));
+      ));
 
       statements.push(env.DB.prepare(`
         INSERT INTO inventory_movements (
@@ -1152,7 +1155,6 @@ async function createOrder(
     );
   }
 }
-
 async function listAdminOrders(env: Env): Promise<Response> {
   try {
     const result = await env.DB.prepare(`
@@ -1257,21 +1259,9 @@ async function updateAdminOrderStatus(
       };
 
       const phone = order.customer_phone.replace(/[^\d+]/g, "");
-      const spendAmount = Number(settings.rewardSpendAmount);
-      const creditAmount = Number(settings.rewardCreditAmount);
-
-      if (
-        settings.rewardsEnabled &&
-        phone.length >= 7 &&
-        Number.isFinite(spendAmount) &&
-        spendAmount > 0 &&
-        Number.isFinite(creditAmount) &&
-        creditAmount > 0
-      ) {
-        const rewardCents =
-          Math.floor(
-            order.subtotal_cents / (spendAmount * 100)
-          ) * creditAmount * 100;
+      if (settings.rewardsEnabled && phone.length >= 7) {
+        // Recompensa proporcional exacta: 2% del subtotal, en centavos.
+        const rewardCents = Math.floor(order.subtotal_cents * 0.02);
 
         if (rewardCents > 0) {
           await env.DB.prepare(`
@@ -1296,7 +1286,7 @@ async function updateAdminOrderStatus(
           const wallet = await env.DB.prepare(`
             SELECT id
             FROM customer_wallets
-                        WHERE customer_phone = ?
+            WHERE customer_phone = ?
           `).bind(phone).first<{ id: number }>();
 
           if (wallet) {
@@ -1425,6 +1415,7 @@ async function readMovementInput(
     unitCostCents
   };
 }
+
 async function registerInventoryMovement(
   env: Env,
   session: AdminSession,
@@ -1556,7 +1547,7 @@ async function registerInventoryMovement(
       INSERT INTO inventory_movements (
         product_id, movement_type, quantity,
         previous_stock, new_stock, note,
-                performed_by, created_at
+        performed_by, created_at
       )
       SELECT ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
       WHERE EXISTS (
@@ -1679,8 +1670,9 @@ const DEFAULT_STORE_SETTINGS = {
   orderNotifications: true,
   rewardsEnabled: true,
   rewardSpendAmount: 100,
-  rewardCreditAmount: 1
+  rewardCreditAmount: 2
 };
+
 async function getStoreSettings(env: Env): Promise<Response> {
   try {
     await env.DB.prepare(`
@@ -1747,6 +1739,7 @@ async function getStoreSettings(env: Env): Promise<Response> {
     return jsonError("No se pudo cargar la configuración de la tienda.", 500);
   }
 }
+
 async function saveStoreSettings(
   request: Request,
   env: Env
@@ -1800,131 +1793,184 @@ async function saveStoreSettings(
   }
 }
 
-async function getCustomerWallet(
-  request: Request,
-  env: Env
-): Promise<Response> {
+async function ensureWalletTables(env: Env): Promise<void> {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS customer_wallets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_phone TEXT NOT NULL UNIQUE,
+      customer_name TEXT NOT NULL DEFAULT '',
+      balance_cents INTEGER NOT NULL DEFAULT 0,
+      pin_salt TEXT,
+      pin_hash TEXT,
+      pin_failed_attempts INTEGER NOT NULL DEFAULT 0,
+      pin_locked_until INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).run();
+
+  // Migración compatible con billeteras creadas por versiones anteriores.
+  const migrations = [
+    "ALTER TABLE customer_wallets ADD COLUMN pin_salt TEXT",
+    "ALTER TABLE customer_wallets ADD COLUMN pin_hash TEXT",
+    "ALTER TABLE customer_wallets ADD COLUMN pin_failed_attempts INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE customer_wallets ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0"
+  ];
+  for (const sql of migrations) {
+    try { await env.DB.prepare(sql).run(); } catch { /* La columna ya existe. */ }
+  }
+
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS reward_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      wallet_id INTEGER NOT NULL,
+      order_id INTEGER,
+      transaction_type TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (wallet_id) REFERENCES customer_wallets(id),
+      FOREIGN KEY (order_id) REFERENCES orders(id)
+    )
+  `).run();
+
+  await env.DB.prepare(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_order_once
+    ON reward_transactions(order_id)
+    WHERE transaction_type = 'earned'
+  `).run();
+}
+
+function normalizeCustomerPhone(value: string): string {
+  return value.replace(/[^\d+]/g, "");
+}
+
+function validCustomerPin(value: unknown): value is string {
+  return typeof value === "string" && /^\d{6}$/.test(value);
+}
+
+async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
+  const material = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2", hash: "SHA-256", salt, iterations: 120000
+  }, material, 256);
+  return base64UrlEncode(new Uint8Array(bits));
+}
+
+async function setupCustomerPin(request: Request, env: Env): Promise<Response> {
   try {
     const body = await readJson(request);
-
-    if (
-      !body ||
-      typeof body.phone !== "string" ||
-      typeof body.orderNumber !== "string"
-    ) {
-      return jsonError(
-        "Debes proporcionar tu teléfono y número de pedido."
-      );
+    if (!body || typeof body.phone !== "string" ||
+        typeof body.orderNumber !== "string" || !validCustomerPin(body.pin)) {
+      return jsonError("Introduce tu móvil, un número de pedido anterior y un PIN de 6 dígitos.");
     }
-    
-    const phone = body.phone.replace(/[^\d+]/g, "");
+
+    const phone = normalizeCustomerPhone(body.phone);
     const orderNumber = body.orderNumber.trim();
-
     if (phone.length < 7 || orderNumber.length < 5) {
-      return jsonError("Los datos de verificación no son válidos.");
+      return jsonError("Los datos introducidos no son válidos.");
     }
 
-    await env.DB.prepare(`
-      CREATE TABLE IF NOT EXISTS customer_wallets (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        customer_phone TEXT NOT NULL UNIQUE,
-        customer_name TEXT NOT NULL DEFAULT '',
-        balance_cents INTEGER NOT NULL DEFAULT 0,
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-      )
-    `).run();
-
-    await env.DB.prepare(`
-      CREATE TABLE IF NOT EXISTS reward_transactions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        wallet_id INTEGER NOT NULL,
-        order_id INTEGER,
-        transaction_type TEXT NOT NULL,
-        amount_cents INTEGER NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (wallet_id) REFERENCES customer_wallets(id),
-        FOREIGN KEY (order_id) REFERENCES orders(id)
-      )
-    `).run();
-
+    await ensureWalletTables(env);
     const order = await env.DB.prepare(`
-      SELECT
-        customer_phone,
-        customer_name
-      FROM orders
-      WHERE order_number = ?
-    `).bind(orderNumber).first<{
-      customer_phone: string;
-      customer_name: string;
-    }>();
+      SELECT customer_phone, customer_name FROM orders WHERE order_number = ?
+    `).bind(orderNumber).first<{customer_phone:string; customer_name:string}>();
 
-    if (
-      !order ||
-      order.customer_phone.replace(/[^\d+]/g, "") !== phone
-    ) {
-      return jsonError(
-        "No se pudo verificar el teléfono y el pedido.",
-        403
-      );
+    if (!order || normalizeCustomerPhone(order.customer_phone) !== phone) {
+      return jsonError("No se pudo verificar ese móvil con el pedido.", 403);
     }
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const saltText = base64UrlEncode(salt);
+    const pinHash = await hashCustomerPin(body.pin, salt);
+
+    await env.DB.prepare(`
+      INSERT INTO customer_wallets (customer_phone, customer_name, pin_salt, pin_hash)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(customer_phone) DO UPDATE SET
+        customer_name = CASE WHEN excluded.customer_name != ''
+          THEN excluded.customer_name ELSE customer_wallets.customer_name END,
+        pin_salt = excluded.pin_salt,
+        pin_hash = excluded.pin_hash,
+        pin_failed_attempts = 0,
+        pin_locked_until = 0,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(phone, order.customer_name, saltText, pinHash).run();
+
+    return json({success:true, message:"PIN creado correctamente. Ya puedes entrar con tu móvil y PIN."});
+  } catch (error) {
+    console.error("Error configurando PIN de billetera:", error);
+    return jsonError("No se pudo crear el PIN.", 500);
+  }
+}
+
+async function getCustomerWallet(request: Request, env: Env): Promise<Response> {
+  try {
+    const body = await readJson(request);
+    if (!body || typeof body.phone !== "string" || !validCustomerPin(body.pin)) {
+      return jsonError("Introduce tu móvil y tu PIN de 6 dígitos.");
+    }
+
+    const phone = normalizeCustomerPhone(body.phone);
+    if (phone.length < 7) return jsonError("El número de móvil no es válido.");
+    await ensureWalletTables(env);
 
     const wallet = await env.DB.prepare(`
-      SELECT
-        id,
-        customer_name,
-        balance_cents
-      FROM customer_wallets
-      WHERE customer_phone = ?
+      SELECT id, customer_name, balance_cents, pin_salt, pin_hash,
+        pin_failed_attempts, pin_locked_until
+      FROM customer_wallets WHERE customer_phone = ?
     `).bind(phone).first<{
-      id: number;
-      customer_name: string;
-      balance_cents: number;
+      id:number; customer_name:string; balance_cents:number;
+      pin_salt:string|null; pin_hash:string|null;
+      pin_failed_attempts:number; pin_locked_until:number;
     }>();
 
-    if (!wallet) {
-      return json({
-        success: true,
-        wallet: {
-          customerName: order.customer_name,
-          balanceCents: 0
-        },
-        transactions: []
-      });
+    if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
+      return jsonError("No existe una billetera configurada para ese móvil. Crea primero tu PIN con un número de pedido.", 404);
     }
 
+    const now = Date.now();
+    if (wallet.pin_locked_until > now) {
+      const seconds = Math.ceil((wallet.pin_locked_until - now) / 1000);
+      return jsonError(`Demasiados intentos. Intenta nuevamente en ${seconds} segundos.`, 429);
+    }
+
+    const salt = base64UrlDecode(wallet.pin_salt);
+    const candidate = await hashCustomerPin(body.pin, salt);
+    if (candidate !== wallet.pin_hash) {
+      const attempts = wallet.pin_failed_attempts + 1;
+      const lockedUntil = attempts >= 5 ? now + 15 * 60 * 1000 : 0;
+      await env.DB.prepare(`
+        UPDATE customer_wallets SET pin_failed_attempts = ?, pin_locked_until = ?,
+          updated_at = CURRENT_TIMESTAMP WHERE id = ?
+      `).bind(attempts >= 5 ? 0 : attempts, lockedUntil, wallet.id).run();
+      return jsonError(attempts >= 5
+        ? "PIN incorrecto. Billetera bloqueada durante 15 minutos."
+        : "PIN incorrecto.", 401);
+    }
+
+    await env.DB.prepare(`
+      UPDATE customer_wallets SET pin_failed_attempts = 0, pin_locked_until = 0
+      WHERE id = ?
+    `).bind(wallet.id).run();
+
     const result = await env.DB.prepare(`
-      SELECT
-        transaction_type,
-        amount_cents,
-        description,
-        created_at
-      FROM reward_transactions
-      WHERE wallet_id = ?
-      ORDER BY id DESC
-      LIMIT 50
+      SELECT transaction_type, amount_cents, description, created_at
+      FROM reward_transactions WHERE wallet_id = ? ORDER BY id DESC LIMIT 50
     `).bind(wallet.id).all<{
-      transaction_type: string;
-      amount_cents: number;
-      description: string;
-      created_at: string;
+      transaction_type:string; amount_cents:number;
+      description:string; created_at:string;
     }>();
 
-    return json({
-      success: true,
-      wallet: {
-        customerName: wallet.customer_name,
-        balanceCents: wallet.balance_cents
-      },
-      transactions: result.results ?? []
-    });
+    return json({success:true, wallet:{
+      customerName:wallet.customer_name,
+      balanceCents:wallet.balance_cents
+    }, transactions:result.results ?? []});
   } catch (error) {
     console.error("Error consultando billetera:", error);
-    return jsonError(
-      "No se pudo consultar la billetera del cliente.",
-      500
-    );
+    return jsonError("No se pudo consultar la billetera del cliente.", 500);
   }
 }
 
@@ -1981,7 +2027,12 @@ async function handleRequest(
     return listCategories(env);
   }
 
-// Consulta pública de la billetera de recompensas
+  // Creación o actualización del PIN de la billetera.
+  if (path === "/api/customer/pin" && method === "POST") {
+    return setupCustomerPin(request, env);
+  }
+
+  // Consulta de la billetera: requiere móvil y PIN de seis dígitos.
   if (path === "/api/customer/wallet" && method === "POST") {
     return getCustomerWallet(request, env);
   }
@@ -2076,7 +2127,7 @@ async function handleRequest(
   }
 
   const orderStatusMatch = path.match(
-        /^\/api\/admin\/orders\/(\d+)\/status$/
+    /^\/api\/admin\/orders\/(\d+)\/status$/
   );
 
   if (orderStatusMatch && method === "PATCH") {
@@ -2102,7 +2153,7 @@ async function handleRequest(
     );
   }
 
- // Configuración de la tienda
+  // Configuración de la tienda
   if (path === "/api/admin/settings" && method === "GET") {
     return getStoreSettings(env);
   }
@@ -2135,8 +2186,6 @@ async function handleRequest(
       body
     );
   }
-
-  
 
   // Archivos y demás rutas de la aplicación
   return env.ASSETS.fetch(request);
