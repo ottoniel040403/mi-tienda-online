@@ -1,3 +1,4 @@
+```typescript
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -69,6 +70,8 @@ interface OrderRequest {
   preferredContact: string;
   deliveryDate: string | null;
   shippingCents: number;
+  paymentMethod: "cash_on_delivery" | "rewards_wallet";
+  walletPin: string | null;
   items: OrderItemInput[];
 }
 
@@ -857,6 +860,20 @@ async function readOrderRequest(
     return null;
   }
 
+  const paymentMethod = body.paymentMethod === undefined
+    ? "cash_on_delivery"
+    : body.paymentMethod;
+  if (paymentMethod !== "cash_on_delivery" && paymentMethod !== "rewards_wallet") {
+    return null;
+  }
+  const walletPinValue: unknown = body.walletPin;
+  if (paymentMethod === "rewards_wallet" && !validCustomerPin(walletPinValue)) {
+    return null;
+  }
+  const walletPin: string | null = paymentMethod === "rewards_wallet"
+    ? walletPinValue as string
+    : null;
+
   return {
     customerName: body.customerName.trim(),
     phone: body.phone.trim(),
@@ -879,6 +896,8 @@ async function readOrderRequest(
         : "",
     deliveryDate,
     shippingCents,
+    paymentMethod,
+    walletPin,
     items
   };
 }
@@ -977,6 +996,47 @@ async function createOrder(
 
     const totalCents = subtotalCents + order.shippingCents;
 
+    let payingWalletId: number | null = null;
+    if (order.paymentMethod === "rewards_wallet") {
+      await ensureWalletTables(env);
+      const phone = normalizeCustomerPhone(order.phone);
+      const wallet = await env.DB.prepare(`
+        SELECT id, balance_cents, pin_salt, pin_hash,
+          pin_failed_attempts, pin_locked_until
+        FROM customer_wallets WHERE customer_phone = ?
+      `).bind(phone).first<{
+        id: number; balance_cents: number; pin_salt: string | null;
+        pin_hash: string | null; pin_failed_attempts: number;
+        pin_locked_until: number;
+      }>();
+
+      if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
+        return jsonError("No existe una billetera configurada para este teléfono. Crea primero tu PIN.", 404);
+      }
+      const now = Date.now();
+      if (wallet.pin_locked_until > now) {
+        const seconds = Math.ceil((wallet.pin_locked_until - now) / 1000);
+        return jsonError(`Demasiados intentos. Intenta nuevamente en ${seconds} segundos.`, 429);
+      }
+      const candidate = await hashCustomerPin(order.walletPin!, base64UrlDecode(wallet.pin_salt));
+      if (candidate !== wallet.pin_hash) {
+        const attempts = wallet.pin_failed_attempts + 1;
+        const lockedUntil = attempts >= 5 ? now + 15 * 60 * 1000 : 0;
+        await env.DB.prepare(`
+          UPDATE customer_wallets SET pin_failed_attempts = ?, pin_locked_until = ?,
+            updated_at = CURRENT_TIMESTAMP WHERE id = ?
+        `).bind(attempts >= 5 ? 0 : attempts, lockedUntil, wallet.id).run();
+        return jsonError(attempts >= 5
+          ? "PIN incorrecto. Billetera bloqueada durante 15 minutos."
+          : "PIN incorrecto.", 401);
+      }
+      await env.DB.prepare(`UPDATE customer_wallets SET pin_failed_attempts = 0, pin_locked_until = 0 WHERE id = ?`).bind(wallet.id).run();
+      if (wallet.balance_cents < totalCents) {
+        return jsonError("El saldo de recompensas no alcanza para pagar el pedido completo. Selecciona efectivo al recibir.", 409);
+      }
+      payingWalletId = wallet.id;
+    }
+
     const orderNumber =
       `PED-${Date.now()}-${crypto.randomUUID()
         .replace(/-/g, "")
@@ -984,30 +1044,56 @@ async function createOrder(
 
     const statements: D1PreparedStatement[] = [];
 
-    statements.push(env.DB.prepare(`
-      INSERT INTO orders (
-        order_number, customer_name, customer_phone,
-        delivery_address, locality, "references",
-        delivery_notes, preferred_contact, delivery_date,
-        subtotal_cents, shipping_cents, total_cents,
-        payment_method, status, created_at
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        'cash_on_delivery', 'new', CURRENT_TIMESTAMP)
-    `).bind(
-      orderNumber,
-      order.customerName,
-      order.phone,
-      order.address,
-      order.locality,
-      order.references,
-      order.deliveryNotes,
-      order.preferredContact,
-      order.deliveryDate,
-      subtotalCents,
-      order.shippingCents,
-      totalCents
-    ));
+    if (payingWalletId !== null) {
+      statements.push(env.DB.prepare(`
+        INSERT INTO orders (
+          order_number, customer_name, customer_phone,
+          delivery_address, locality, "references",
+          delivery_notes, preferred_contact, delivery_date,
+          subtotal_cents, shipping_cents, total_cents,
+          payment_method, status, created_at
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          'rewards_wallet', 'new', CURRENT_TIMESTAMP
+        WHERE EXISTS (
+          SELECT 1 FROM customer_wallets
+          WHERE id = ? AND balance_cents >= ?
+        )
+      `).bind(orderNumber, order.customerName, order.phone, order.address,
+        order.locality, order.references, order.deliveryNotes,
+        order.preferredContact, order.deliveryDate, subtotalCents,
+        order.shippingCents, totalCents, payingWalletId, totalCents));
+
+      statements.push(env.DB.prepare(`
+        UPDATE customer_wallets
+        SET balance_cents = balance_cents - ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND balance_cents >= ?
+          AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
+      `).bind(totalCents, payingWalletId, totalCents, orderNumber));
+
+      statements.push(env.DB.prepare(`
+        INSERT INTO reward_transactions (
+          wallet_id, order_id, transaction_type, amount_cents, description
+        )
+        SELECT ?, id, 'spent', ?, ? FROM orders WHERE order_number = ?
+      `).bind(payingWalletId, -totalCents,
+        `Pago del pedido ${orderNumber} con recompensas`, orderNumber));
+    } else {
+      statements.push(env.DB.prepare(`
+        INSERT INTO orders (
+          order_number, customer_name, customer_phone,
+          delivery_address, locality, "references",
+          delivery_notes, preferred_contact, delivery_date,
+          subtotal_cents, shipping_cents, total_cents,
+          payment_method, status, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          'cash_on_delivery', 'new', CURRENT_TIMESTAMP)
+      `).bind(orderNumber, order.customerName, order.phone, order.address,
+        order.locality, order.references, order.deliveryNotes,
+        order.preferredContact, order.deliveryDate, subtotalCents,
+        order.shippingCents, totalCents));
+    }
 
     for (const item of order.items) {
       const product = products.find(p => p.id === item.productId)!;
@@ -1034,11 +1120,13 @@ async function createOrder(
         UPDATE products
         SET stock = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND stock = ? AND stock >= ?
+          AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
       `).bind(
         newStock,
         product.id,
         product.stock,
-        item.quantity
+        item.quantity,
+        orderNumber
       ));
 
       statements.push(env.DB.prepare(`
@@ -1076,12 +1164,14 @@ async function createOrder(
             AND product_id = ?
             AND status = 'active'
             AND available_quantity >= ?
+            AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
         `).bind(
           allocation.quantity,
-          allocation.quantity,
+                    allocation.quantity,
           allocation.lotId,
           product.id,
-          allocation.quantity
+          allocation.quantity,
+          orderNumber
         ));
 
         statements.push(env.DB.prepare(`
@@ -1130,6 +1220,9 @@ async function createOrder(
     `).bind(orderNumber).first<{ id: number }>();
 
     if (!savedOrder) {
+      if (payingWalletId !== null) {
+        return jsonError("El saldo cambió y ya no alcanza para pagar el pedido completo. No se registró el pedido; selecciona efectivo al recibir.", 409);
+      }
       return jsonError(
         "No se pudo confirmar el pedido. Comprueba el panel antes de repetirlo.",
         500
@@ -1141,7 +1234,7 @@ async function createOrder(
       message: "Pedido registrado correctamente.",
       orderNumber,
       orderId: savedOrder.id,
-      paymentMethod: "Efectivo al recibir",
+      paymentMethod: payingWalletId !== null ? "Saldo de recompensas" : "Efectivo al recibir",
       subtotalCents,
       shippingCents: order.shippingCents,
       totalCents,
