@@ -35,7 +35,14 @@ export default function Home() {
   const [walletData, setWalletData] = useState<{
     customerName: string;
     balanceCents: number;
+    phone: string;
   } | null>(null);
+  const [customerOrders, setCustomerOrders] = useState<{
+    order_number: string; status: string; created_at: string; total_cents: number;
+    payment_method: string; delivery_address: string; locality: string;
+    items: { product_name: string; quantity: number; unit_price_cents: number }[];
+  }[]>([]);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [walletTransactions, setWalletTransactions] = useState<
     {
       transaction_type: string;
@@ -52,6 +59,7 @@ export default function Home() {
     setWalletError("");
     setWalletData(null);
     setWalletTransactions([]);
+    setCustomerOrders([]);
 
     try {
       const response = await fetch("/api/customer/wallet", {
@@ -71,7 +79,13 @@ export default function Home() {
   wallet: {
     customerName: string;
     balanceCents: number;
+    phone?: string;
   };
+  orders?: {
+    order_number: string; status: string; created_at: string; total_cents: number;
+    payment_method: string; delivery_address: string; locality: string;
+    items: { product_name: string; quantity: number; unit_price_cents: number }[];
+  }[];
   transactions?: {
     transaction_type: string;
     amount_cents: number;
@@ -86,8 +100,9 @@ export default function Home() {
         );
       }
 
-      setWalletData(data.wallet);
+      setWalletData({ ...data.wallet, phone: data.wallet.phone || walletPhone });
       setWalletTransactions(data.transactions || []);
+      setCustomerOrders(data.orders || []);
     } catch (error) {
       setWalletError(
         error instanceof Error
@@ -172,8 +187,14 @@ export default function Home() {
                 }}
               >
                <a
-                  href="#recompensas"
-                  onClick={() => setMenuOpen(false)}
+                  href="#mi-cuenta"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setMenuOpen(false);
+                    setAccountOpen(true);
+                    setWalletData(null);
+                    setWalletError("");
+                  }}
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -204,7 +225,7 @@ export default function Home() {
                   }}
                 >
                   <span style={{ fontSize: "19px" }}>🎁</span>
-                  Mis recompensas
+                  Mi cuenta
                 </a>
 
                 <a
@@ -242,6 +263,48 @@ export default function Home() {
           </button>
         </div>
       </header>
+      {accountOpen && (
+        <div role="dialog" aria-modal="true" aria-labelledby="customer-account-title"
+          style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px",overflowY:"auto"}}
+          onClick={(event)=>{if(event.target===event.currentTarget)setAccountOpen(false);}}>
+          <section style={{width:"100%",maxWidth:"560px",maxHeight:"90vh",overflowY:"auto",background:"#fff",borderRadius:"18px",padding:"24px",boxShadow:"0 20px 60px rgba(0,0,0,.25)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"12px"}}>
+              <div><h2 id="customer-account-title" style={{margin:"0 0 5px",color:"#166534"}}>Mi cuenta</h2>
+                <p style={{margin:0,color:"#64748b"}}>Accede con tu móvil y tu PIN de 6 dígitos.</p></div>
+              <button type="button" aria-label="Cerrar" onClick={()=>setAccountOpen(false)} style={{border:0,background:"#f1f5f9",borderRadius:"9px",padding:"9px",cursor:"pointer"}}><X size={20}/></button>
+            </div>
+            <div style={{marginTop:"22px"}}>
+              <label htmlFor="wallet-phone" style={{display:"block",fontWeight:600,marginBottom:"6px"}}>Número de móvil</label>
+              <input id="wallet-phone" type="tel" value={walletPhone} onChange={e=>setWalletPhone(e.target.value)} placeholder="Introduce tu teléfono" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"15px",boxSizing:"border-box"}}/>
+              <label htmlFor="wallet-pin" style={{display:"block",fontWeight:600,marginBottom:"6px"}}>PIN de 6 dígitos</label>
+              <input id="wallet-pin" type="password" inputMode="numeric" maxLength={6} value={walletPin} onChange={e=>setWalletPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••" autoComplete="off" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"14px",boxSizing:"border-box"}}/>
+              <button type="button" onClick={checkCustomerWallet} disabled={walletLoading||!walletPhone.trim()||!/^\d{6}$/.test(walletPin)} style={{width:"100%",padding:"14px",background:"#16803d",color:"#fff",border:0,borderRadius:"9px",fontWeight:700,cursor:"pointer",opacity:walletLoading?0.7:1}}>{walletLoading?"Consultando cuenta...":"Entrar a mi cuenta"}</button>
+              {walletError&&<p role="alert" style={{color:"#b91c1c",background:"#fef2f2",padding:"12px",borderRadius:"8px"}}>{walletError}</p>}
+              {walletData&&<div style={{marginTop:"20px",display:"grid",gap:"14px"}}>
+                <div style={{padding:"17px",background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:"12px"}}>
+                  <p style={{margin:"0 0 5px",color:"#475569"}}>Información de registro</p><h3 style={{margin:"0 0 5px",color:"#166534"}}>{walletData.customerName}</h3>
+                  <p style={{margin:0}}>Móvil: {walletData.phone}</p><p style={{margin:"12px 0 3px",color:"#475569"}}>Saldo disponible</p>
+                  <strong style={{fontSize:"25px",color:"#166534"}}>{(walletData.balanceCents/100).toFixed(2)} CUP</strong>
+                </div>
+                <div style={{padding:"16px",border:"1px solid #e2e8f0",borderRadius:"12px"}}><h3 style={{margin:"0 0 12px"}}>Mis pedidos</h3>
+                  {customerOrders.length===0?<p style={{color:"#64748b",margin:0}}>No encontramos pedidos asociados a este móvil.</p>:customerOrders.map((order,index)=><article key={`${order.order_number}-${index}`} style={{padding:"12px 0",borderTop:"1px solid #e2e8f0"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",gap:"10px",flexWrap:"wrap"}}><strong>{order.order_number}</strong><span style={{color:"#166534",fontWeight:600}}>{order.status}</span></div>
+                    <small style={{color:"#64748b"}}>{order.created_at}</small><p style={{margin:"7px 0"}}>{order.items.map(item=>`${item.product_name} × ${item.quantity}`).join(", ")}</p>
+                    <strong>Total: {(order.total_cents/100).toFixed(2)} CUP</strong><p style={{margin:"5px 0 0",fontSize:"13px",color:"#64748b"}}>{order.delivery_address}{order.locality?`, ${order.locality}`:""}</p>
+                  </article>)}
+                </div>
+                <div style={{padding:"16px",border:"1px solid #e2e8f0",borderRadius:"12px"}}><h3 style={{margin:"0 0 10px"}}>Movimientos de recompensas</h3>
+                  {walletTransactions.length===0?<p style={{color:"#64748b",margin:0}}>Todavía no tienes movimientos.</p>:walletTransactions.map((t,index)=><div key={`${t.created_at}-${index}`} style={{padding:"9px 0",borderTop:"1px solid #e2e8f0"}}>
+                    <strong>{t.transaction_type==="earned"?"Crédito ganado":t.transaction_type==="spent"?"Pago con recompensas":"Movimiento"}</strong><p style={{margin:"4px 0",color:"#166534"}}>{(t.amount_cents/100).toFixed(2)} CUP</p><small style={{color:"#64748b"}}>{t.description} · {t.created_at}</small>
+                  </div>)}
+                </div>
+                <button type="button" onClick={()=>{setWalletData(null);setCustomerOrders([]);setWalletTransactions([]);setWalletPin("");}} style={{padding:"11px",background:"#f8fafc",border:"1px solid #cbd5e1",borderRadius:"9px",fontWeight:600}}>Cerrar mi sesión</button>
+              </div>}
+            </div>
+          </section>
+        </div>
+      )}
+
 
       <section className="catalog-controls">
         <div className="search-box">
@@ -325,176 +388,7 @@ export default function Home() {
         />
       </div>
 
-     <section
-        id="recompensas"
-        style={{
-          margin: "40px 0",
-          padding: "28px 22px",
-          background: "#f0fdf4",
-          border: "1px solid #bbf7d0",
-          borderRadius: "18px"
-        }}
-      >
-        <div style={{ textAlign: "center", marginBottom: "22px" }}>
-          <span style={{ fontSize: "32px" }}>🎁</span>
-
-          <h2 style={{ color: "#166534", margin: "8px 0" }}>
-            Mi billetera de recompensas
-          </h2>
-
-          <p style={{ color: "#4b5563", margin: 0 }}>
-            Consulta los créditos que has acumulado con tus compras.
-          </p>
-        </div>
-
-        <div style={{ maxWidth: "420px", margin: "0 auto" }}>
-          <label
-            htmlFor="wallet-phone"
-            style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}
-          >
-            Número de teléfono
-          </label>
-
-          <input
-            id="wallet-phone"
-            type="tel"
-            value={walletPhone}
-            onChange={(event) => setWalletPhone(event.target.value)}
-            placeholder="Introduce tu teléfono"
-            style={{
-              width: "100%",
-              padding: "13px",
-              border: "1px solid #d1d5db",
-              borderRadius: "9px",
-              marginBottom: "15px",
-              boxSizing: "border-box"
-            }}
-          />
-
-          <label
-            htmlFor="wallet-pin"
-            style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}
-          >
-            PIN de 6 dígitos
-          </label>
-
-          <input
-            id="wallet-pin"
-            type="password"
-            inputMode="numeric"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            value={walletPin}
-            onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="••••••"
-            autoComplete="off"
-            style={{
-              width: "100%",
-              padding: "13px",
-              border: "1px solid #d1d5db",
-              borderRadius: "9px",
-              marginBottom: "16px",
-              boxSizing: "border-box"
-            }}
-          />
-
-          <div style={{ margin: "4px 0 16px", padding: "15px", background: "#ffffff", border: "1px solid #bbf7d0", borderRadius: "10px" }}>
-            <h3 style={{ margin: "0 0 8px", color: "#166534" }}>¿No tienes billetera? Solicita una</h3>
-            <p style={{ margin: "0 0 12px", color: "#4b5563", fontSize: "13px" }}>La solicitud llegará al WhatsApp de la tienda. El administrador debe aprobarla antes de activar tu cuenta.</p>
-            <label htmlFor="wallet-register-name" style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}>Nombre completo</label>
-            <input id="wallet-register-name" value={walletName} onChange={e => setWalletName(e.target.value)} placeholder="Tu nombre" style={{ width: "100%", padding: "12px", border: "1px solid #d1d5db", borderRadius: "9px", marginBottom: "10px", boxSizing: "border-box" }} />
-            <button type="button" onClick={requestWalletCreation} disabled={walletRequestLoading} style={{ width: "100%", padding: "12px", background: "#ffffff", color: "#166534", border: "1px solid #16a34a", borderRadius: "9px", fontWeight: 700, cursor: "pointer" }}>{walletRequestLoading ? "Enviando solicitud..." : "Solicitar creación de billetera"}</button>
-            {walletRequestMessage && <p role="status" style={{ color: "#166534", fontSize: "13px", marginBottom: 0 }}>{walletRequestMessage}</p>}
-          </div>
-
-          <button
-            type="button"
-            onClick={checkCustomerWallet}
-            disabled={walletLoading || !walletPhone.trim() || !/^\d{6}$/.test(walletPin)}
-            style={{
-              width: "100%",
-              padding: "14px",
-              background: "#16a34a",
-              color: "#ffffff",
-              border: "none",
-              borderRadius: "9px",
-              fontWeight: 700,
-              cursor: "pointer",
-              opacity: walletLoading ? 0.7 : 1
-            }}
-          >
-            {walletLoading ? "Consultando..." : "Consultar mis recompensas"}
-          </button>
-
-          {walletError && (
-            <p style={{ color: "#dc2626", marginTop: "14px" }}>
-              {walletError}
-            </p>
-          )}
-
-          {walletData && (
-            <div
-              style={{
-                marginTop: "22px",
-                padding: "20px",
-                background: "#ffffff",
-                borderRadius: "12px",
-                border: "1px solid #bbf7d0"
-              }}
-            >
-              <p style={{ margin: "0 0 8px", color: "#4b5563" }}>
-                Hola, {walletData.customerName}
-              </p>
-
-              <p style={{ margin: 0, color: "#166534" }}>
-                Tu saldo disponible:
-              </p>
-
-              <h2 style={{ margin: "6px 0 18px", color: "#166534" }}>
-                {(walletData.balanceCents / 100).toFixed(2)} CUP
-              </h2>
-
-              <h3 style={{ marginBottom: "10px" }}>
-                Movimientos recientes
-              </h3>
-
-              {walletTransactions.length === 0 ? (
-                <p style={{ color: "#6b7280" }}>
-                  Todavía no tienes movimientos de recompensas.
-                </p>
-              ) : (
-                walletTransactions.map((transaction, index) => (
-                  <div
-                    key={`${transaction.created_at}-${index}`}
-                    style={{
-                      padding: "10px 0",
-                      borderTop: "1px solid #e5e7eb"
-                    }}
-                  >
-                    <strong>
-                      {transaction.transaction_type === "earned"
-                        ? "Crédito ganado"
-                        : transaction.transaction_type === "spent"
-                          ? "Pago con recompensas"
-                          : "Movimiento"}
-                    </strong>
-
-                    <p style={{ margin: "4px 0", color: "#166534" }}>
-                      {(transaction.amount_cents / 100).toFixed(2)} CUP
-                    </p>
-
-                    <small style={{ color: "#6b7280" }}>
-                      {transaction.description} · {transaction.created_at}
-                    </small>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section className="benefits">
+     <section className="benefits">
         <div className="benefit">
           <Clock size={28} />
 
