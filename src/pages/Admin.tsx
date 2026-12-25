@@ -415,6 +415,7 @@ export default function Admin() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [walletRequests, setWalletRequests] = useState<WalletRequestRow[]>([]);
   const [wallets, setWallets] = useState<WalletRow[]>([]);
+  const [customerSearch, setCustomerSearch] = useState("");
   const [loadingWallets, setLoadingWallets] = useState(false);
   const [savingWalletId, setSavingWalletId] = useState<number | null>(null);
  
@@ -3972,16 +3973,52 @@ export default function Admin() {
 
         {activeSection === "customers" && (
           <section style={cardStyle}>
-            <Users size={30} color="#15803d" />
-
-            <h2 className="admin-section-heading">
-              Gestión de clientes
-            </h2>
-
-            <p className="admin-muted">
-              Esta sección se desarrollará en una próxima fase. Permitirá
-              consultar clientes y su historial de pedidos.
-            </p>
+            <div className="admin-action-row" style={{alignItems:"center",justifyContent:"space-between",gap:"14px",flexWrap:"wrap"}}>
+              <div>
+                <Users size={30} color="#15803d" />
+                <h2 className="admin-section-heading">Cuentas de clientes</h2>
+                <p className="admin-muted">Todas las cuentas de billetera aprobadas y registradas en la tienda.</p>
+              </div>
+              <button type="button" className="admin-secondary-button" onClick={loadWallets} disabled={loadingWallets}>
+                {loadingWallets ? "Actualizando..." : "Actualizar lista"}
+              </button>
+            </div>
+            <input
+              type="search"
+              value={customerSearch}
+              onChange={event => setCustomerSearch(event.target.value)}
+              placeholder="Buscar por nombre o teléfono..."
+              aria-label="Buscar clientes"
+              style={{width:"100%",maxWidth:"440px",padding:"12px 14px",border:"1px solid #d1d5db",borderRadius:"10px",margin:"12px 0 18px"}}
+            />
+            {loadingWallets ? (
+              <p className="admin-muted">Cargando cuentas de clientes...</p>
+            ) : wallets.filter(wallet => {
+              const query = customerSearch.trim().toLowerCase();
+              return !query || wallet.customer_name.toLowerCase().includes(query) || wallet.customer_phone.toLowerCase().includes(query);
+            }).length === 0 ? (
+              <p className="admin-muted">{wallets.length === 0 ? "Todavía no hay cuentas de clientes aprobadas." : "No hay clientes que coincidan con la búsqueda."}</p>
+            ) : (
+              <div style={{display:"grid",gap:"12px"}}>
+                <p className="admin-muted" style={{margin:"0 0 4px"}}>Cuentas registradas: {wallets.length}</p>
+                {wallets.filter(wallet => {
+                  const query = customerSearch.trim().toLowerCase();
+                  return !query || wallet.customer_name.toLowerCase().includes(query) || wallet.customer_phone.toLowerCase().includes(query);
+                }).map(wallet => (
+                  <article key={wallet.id} style={{border:"1px solid #e2e8f0",borderRadius:"12px",padding:"16px",display:"grid",gap:"7px"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",gap:"12px",flexWrap:"wrap",alignItems:"center"}}>
+                      <strong style={{fontSize:"17px",color:"#14532d"}}>{wallet.customer_name || "Cliente sin nombre"}</strong>
+                      <span style={{fontSize:"12px",fontWeight:700,padding:"5px 10px",borderRadius:"20px",background:wallet.is_blocked ? "#fee2e2" : "#dcfce7",color:wallet.is_blocked ? "#991b1b" : "#166534"}}>
+                        {wallet.is_blocked ? "Bloqueada" : "Activa"}
+                      </span>
+                    </div>
+                    <div><strong>Teléfono:</strong> {wallet.customer_phone}</div>
+                    <div><strong>Saldo:</strong> {(wallet.balance_cents/100).toFixed(2)} CUP</div>
+                    <small className="admin-muted">Registrada: {new Date(wallet.created_at).toLocaleString("es-ES")}</small>
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
