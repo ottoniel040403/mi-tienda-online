@@ -2002,10 +2002,24 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
       description:string; created_at:string;
     }>();
 
+    const customerOrdersResult = await env.DB.prepare(`
+      SELECT id, order_number, status, created_at, total_cents,
+        payment_method, delivery_address, locality
+      FROM orders WHERE customer_phone = ? ORDER BY id DESC LIMIT 100
+    `).bind(phone).all<Record<string, unknown>>();
+
+    const customerOrders = [];
+    for (const order of customerOrdersResult.results ?? []) {
+      const orderItems = await env.DB.prepare(`
+        SELECT product_name, quantity, unit_price_cents
+        FROM order_items WHERE order_id = ? ORDER BY id ASC
+      `).bind(order.id).all<Record<string, unknown>>();
+      customerOrders.push({ ...order, items: orderItems.results ?? [] });
+    }
+
     return json({success:true, wallet:{
-      customerName:wallet.customer_name,
-      balanceCents:wallet.balance_cents
-    }, transactions:result.results ?? []});
+      customerName:wallet.customer_name, balanceCents:wallet.balance_cents, phone
+    }, transactions:result.results ?? [], orders:customerOrders});
   } catch (error) {
     console.error("Error consultando billetera:", error);
     return jsonError("No se pudo consultar la billetera del cliente.", 500);
