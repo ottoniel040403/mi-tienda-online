@@ -126,7 +126,18 @@ export default function Checkout({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone, pin: walletPin })
       });
-      const data = await response.json();
+      const data = await response.json() as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+        wallet?: { balanceCents?: number };
+        transactions?: Array<{
+          transaction_type: string;
+          amount_cents: number;
+          description: string;
+          created_at: string;
+        }>;
+      };
 
       if (!response.ok || !data.success) {
         throw new Error(data.message || data.error || "No se pudo consultar la billetera.");
@@ -172,7 +183,11 @@ export default function Checkout({
           pin: walletPin
         })
       });
-      const data = await response.json();
+      const data = await response.json() as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      };
 
       if (!response.ok || !data.success) {
         throw new Error(data.message || data.error || "No se pudo crear el PIN.");
