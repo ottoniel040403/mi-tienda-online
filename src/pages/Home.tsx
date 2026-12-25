@@ -361,12 +361,12 @@ export default function Home() {
           box-sizing: border-box;
           border: 1px solid #b7e4c0;
           border-radius: 18px;
-          background: linear-gradient(100deg, #effbf1, #e5f7e8);
-          color: #123f28;
+          background: linear-gradient(100deg, #e2f9e8, #d2f3dc);
+          color: #064b25;
           box-shadow: 0 4px 14px rgba(22, 101, 52, .07);
         }
         .store-benefit-item { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; }
-        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #16803d; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
+        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #00852f; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
         .store-benefit-item strong { display: block; font-size: 15px; line-height: 1.2; font-weight: 800; }
         .store-benefit-item small { display: block; margin-top: 4px; color: #486653; font-size: 12px; line-height: 1.3; }
         .store-benefit-separator { width: 1px; height: 38px; background: #9dccaa; }
@@ -391,13 +391,17 @@ export default function Home() {
             max-width: 1280px;
             min-height: 360px !important;
             margin: 22px auto 42px !important;
-            background: linear-gradient(110deg, #e7f5e9 0%, #f5faf5 100%) !important;
+            min-height: 380px !important;
+            border: 2px solid #087b32;
+            background: linear-gradient(115deg, #005b28 0%, #008c38 58%, #0a9b43 100%) !important;
+            box-shadow: 0 12px 30px rgba(0, 75, 31, .20);
           }
           .homepage-ad-banner .homepage-ad-media {
             width: 58% !important;
-            height: 360px !important;
+            height: 380px !important;
             margin-left: auto;
             object-fit: contain !important;
+            background: #fff;
           }
           .homepage-ad-banner .homepage-ad-caption {
             left: 0 !important;
@@ -409,11 +413,42 @@ export default function Home() {
             display: flex;
             flex-direction: column;
             justify-content: center;
-            padding: 36px 42px !important;
-            background: linear-gradient(90deg, rgba(13,75,44,.96), rgba(13,75,44,.88)) !important;
+            padding: 38px 42px !important;
+            text-align: left;
+            background: linear-gradient(110deg, #005b28 0%, #007b32 100%) !important;
           }
-          .homepage-ad-banner .homepage-ad-caption h2 { font-size: clamp(26px, 2.5vw, 38px); line-height: 1.12; }
-          .homepage-ad-banner .homepage-ad-caption p { font-size: 17px; line-height: 1.5; }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600;
+            font-size: clamp(30px, 3vw, 46px);
+            line-height: 1.08;
+            font-weight: 900;
+            text-shadow: 0 2px 4px rgba(0,0,0,.18);
+          }
+          .homepage-ad-banner .homepage-ad-caption p {
+            color: #fff;
+            font-size: clamp(16px, 1.35vw, 20px);
+            line-height: 1.45;
+            font-weight: 650;
+            margin-top: 12px !important;
+          }
+        }
+        @media (max-width: 767px) {
+          .homepage-ad-banner {
+            width: calc(100% - 28px) !important;
+            margin: 14px auto 28px !important;
+            border: 1px solid #087b32;
+            background: #006b2d !important;
+            box-shadow: 0 8px 20px rgba(0, 75, 31, .16);
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            background: linear-gradient(transparent, rgba(0, 45, 18, .92)) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600;
+            font-weight: 900;
+            text-shadow: 0 2px 5px rgba(0,0,0,.35);
+          }
+          .homepage-ad-banner .homepage-ad-caption p { color: #fff; font-weight: 650; }
         }
       `}</style>
       {homepageAds.length > 0 ? (
