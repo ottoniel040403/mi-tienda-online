@@ -225,7 +225,7 @@ export default function Checkout({
         return;
       }
       if (walletBalance < Math.round(subtotal * 100)) {
-        setFormError("Tu saldo no alcanza para pagar el pedido completo. Selecciona efectivo al recibir.");
+        setFormError("Tu saldo no cubre ni siquiera el subtotal. Selecciona efectivo al recibir.");
         return;
       }
       if (!/^\d{6}$/.test(walletPin)) {
@@ -747,7 +747,9 @@ export default function Checkout({
 
           <p style={{ color: "#69766d", fontSize: "13px" }}>
             El costo de entrega, si corresponde, se confirmará
-            antes de finalizar el pedido.
+            antes de finalizar el pedido. Para pagar con recompensas,
+            el saldo debe cubrir también ese costo. El servidor verificará
+            el total definitivo antes de descontar cualquier saldo.
           </p>
 
           <div style={{ marginTop: "18px" }}>
@@ -758,13 +760,13 @@ export default function Checkout({
             </label>
             <label style={{ display: "flex", gap: "10px", alignItems: "flex-start", padding: "13px", border: "1px solid #dce4dd", borderRadius: "10px", cursor: "pointer", opacity: walletBalance !== null && walletBalance >= Math.round(subtotal * 100) ? 1 : 0.7 }}>
               <input type="radio" name="paymentMethod" checked={paymentMethod === "rewards_wallet"} onChange={() => setPaymentMethod("rewards_wallet")} />
-              <span><strong>Pagar el pedido completo con recompensas</strong><br /><small style={{ color: "#69766d" }}>Disponible si tu saldo cubre ${subtotal.toFixed(2)}.</small></span>
+              <span><strong>Pagar el pedido completo con recompensas</strong><br /><small style={{ color: "#69766d" }}>El saldo debe cubrir el subtotal y el envío final.</small></span>
             </label>
             {paymentMethod === "rewards_wallet" && (
               <div style={{ marginTop: "12px", padding: "13px", background: "#f7fbf8", borderRadius: "10px" }}>
                 <strong>Confirmar con tu PIN</strong>
                 <input style={{ ...inputStyle, marginTop: "8px" }} type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={walletPin} onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="PIN de 6 dígitos" autoComplete="off" />
-                {walletBalance === null ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Consulta primero tu saldo con tu teléfono y PIN.</p> : walletBalance < Math.round(subtotal * 100) ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Saldo insuficiente. Elige efectivo al recibir.</p> : <p style={{ color: "#16834d", fontSize: "12px" }}>Saldo suficiente para cubrir el pedido completo.</p>}
+                {walletBalance === null ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Consulta primero tu saldo con tu teléfono y PIN.</p> : walletBalance < Math.round(subtotal * 100) ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Tu saldo no cubre el subtotal. Elige efectivo al recibir.</p> : <p style={{ color: "#16834d", fontSize: "12px" }}>Tu saldo cubre el subtotal. El envío se añadirá al total y el servidor verificará el saldo antes de cobrar.</p>}
               </div>
             )}
           </div>
