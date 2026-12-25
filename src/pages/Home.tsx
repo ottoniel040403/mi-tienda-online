@@ -29,9 +29,6 @@ export default function Home() {
 
   const [walletPhone, setWalletPhone] = useState("");
   const [walletPin, setWalletPin] = useState("");
-  const [walletName, setWalletName] = useState("");
-  const [walletRequestLoading, setWalletRequestLoading] = useState(false);
-  const [walletRequestMessage, setWalletRequestMessage] = useState("");
   const [walletData, setWalletData] = useState<{
     customerName: string;
     balanceCents: number;
@@ -115,35 +112,6 @@ export default function Home() {
   }
 
 
-  async function requestWalletCreation() {
-    setWalletRequestMessage("");
-    if (walletName.trim().length < 2 || walletPhone.replace(/\D/g, "").length < 7 || !/^\d{6}$/.test(walletPin)) {
-      setWalletRequestMessage("Introduce tu nombre, un móvil válido y un PIN de 6 dígitos.");
-      return;
-    }
-    setWalletRequestLoading(true);
-    try {
-      const response = await fetch("/api/customer/wallet-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerName: walletName.trim(), phone: walletPhone, pin: walletPin })
-      });
-      const data = await response.json() as {success?:boolean;message?:string;error?:string;whatsapp?:string;requestId?:number};
-      if (!response.ok || !data.success) throw new Error(data.message || data.error || "No se pudo enviar la solicitud.");
-      setWalletRequestMessage(data.message || "Solicitud enviada.");
-      if (data.whatsapp) {
-        const digits = data.whatsapp.replace(/\D/g, "");
-        const message = `Solicitud de creación de billetera #${data.requestId}\nNombre: ${walletName.trim()}\nTeléfono del cliente: ${walletPhone}\nEl cliente solicita aprobación manual de su billetera de recompensas.`;
-        window.location.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-      } else {
-        setWalletRequestMessage((data.message || "Solicitud enviada.") + " Configura el WhatsApp de la tienda en Administración > Configuración para recibir el aviso.");
-      }
-    } catch (error) {
-      setWalletRequestMessage(error instanceof Error ? error.message : "Error enviando la solicitud.");
-    } finally {
-      setWalletRequestLoading(false);
-    }
-  }
 
   return (
     <main className="store-container">
