@@ -4,7 +4,6 @@ import {
   MapPin,
   User,
   CalendarDays,
-  Banknote,
   ShoppingBag
 } from "lucide-react";
 
