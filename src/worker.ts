@@ -349,7 +349,11 @@ async function ensureAdminUsers(env: Env): Promise<void> {
 
 async function hashAdminPassword(password: string, salt: Uint8Array): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:100000,hash:"SHA-256"}, key, 256);
+  // Cloudflare/TypeScript requiere que salt sea un ArrayBuffer real,
+  // no un Uint8Array cuyo buffer pueda ser SharedArrayBuffer.
+  const saltBuffer = new ArrayBuffer(salt.byteLength);
+  new Uint8Array(saltBuffer).set(salt);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBuffer,iterations:100000,hash:"SHA-256"}, key, 256);
   return base64UrlEncode(new Uint8Array(bits));
 }
 
