@@ -707,31 +707,33 @@ export default function ProductCatalog({
             style={{
               display: "grid",
               gridTemplateColumns:
-                "repeat(auto-fill, minmax(155px, 1fr))",
-              gap: "16px"
+                "repeat(auto-fill, minmax(205px, 1fr))",
+              gap: "20px"
             }}
           >
             {filteredProducts.map((product) => (
               <article
                 key={product.id}
+                className="shop-product-card"
                 style={{
-                  border: "1px solid #e4eae5",
-                  borderRadius: "15px",
-                  padding: "15px",
-                  background: "white",
-                  boxShadow: "0 3px 12px rgba(0,0,0,0.04)"
+                  border: "1px solid #dce5f2",
+                  borderRadius: "18px",
+                  padding: "14px",
+                  background: "#ffffff",
+                  boxShadow: "0 7px 22px rgba(18,59,120,.09)",
+                  minWidth: 0
                 }}
               >
                 <div
                   style={{
-                    height: "115px",
+                    height: "190px",
                     display: "flex",
                     justifyContent: "center",
                     alignItems: "center",
-                    background: "#f3f7f3",
+                    background: "#f0f5fc",
                     borderRadius: "11px",
                     overflow: "hidden",
-                    fontSize: "55px",
+                    fontSize: "14px",
                     marginBottom: "13px"
                   }}
                 >
@@ -747,7 +749,7 @@ export default function ProductCatalog({
                       }}
                     />
                   ) : (
-                    product.emoji
+                    <span style={{ color: "#72839b", fontWeight: 600 }}>Foto del producto</span>
                   )}
                 </div>
 
@@ -786,7 +788,7 @@ export default function ProductCatalog({
                   style={{
                     fontSize: "19px",
                     fontWeight: 700,
-                    color: "#245c3b",
+                    color: "#123b78",
                     margin: "10px 0"
                   }}
                 >
@@ -810,7 +812,7 @@ export default function ProductCatalog({
                     padding: "11px",
                     border: "none",
                     borderRadius: "9px",
-                    background: "#245c3b",
+                    background: "#123b78",
                     color: "white",
                     fontWeight: 700,
                     cursor: product.stock <= 0 ? "not-allowed" : "pointer",
@@ -831,6 +833,14 @@ export default function ProductCatalog({
           )}
         </>
       )}
+
+      <style>{`
+        @media (max-width: 600px) {
+          #catalogo-productos > main { padding: 18px 12px 36px !important; }
+          #catalogo-productos .shop-product-card { padding: 11px !important; }
+          #catalogo-productos .shop-product-card img { object-fit: contain !important; }
+        }
+      `}</style>
 
       {showCart && (
         <div
@@ -977,7 +987,7 @@ export default function ProductCatalog({
                     marginTop: "15px",
                     border: "none",
                     borderRadius: "10px",
-                    background: "#245c3b",
+                    background: "#123b78",
                     color: "white",
                     fontWeight: 700,
                     cursor: "pointer"
