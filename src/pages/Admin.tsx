@@ -1628,6 +1628,159 @@ export default function Admin() {
           cursor: pointer;
         }
 
+        /* Visual refresh: stronger contrast, clearer hierarchy and tighter spacing. */
+        .admin-shell {
+          background: #e9efeb;
+          color: #17251d;
+        }
+
+        .admin-main {
+          max-width: 1800px;
+        }
+
+        .admin-topbar {
+          padding: 15px 18px;
+          margin: 0 0 20px;
+          background: #ffffff;
+          border: 1px solid #cbd8cf;
+          border-left: 5px solid #15803d;
+          border-radius: 13px;
+          box-shadow: 0 3px 12px rgba(16, 48, 30, .06);
+        }
+
+        .admin-section-heading {
+          color: #103d27;
+          font-weight: 800;
+          letter-spacing: -.25px;
+        }
+
+        .admin-muted {
+          color: #4b5d51;
+          line-height: 1.45;
+        }
+
+        .admin-stat-card,
+        .admin-shell section[style*="background: rgb(255, 255, 255)"],
+        .admin-shell section[style*="background: #ffffff"] {
+          border-color: #cbd8cf;
+          box-shadow: 0 4px 14px rgba(16, 48, 30, .055);
+        }
+
+        .admin-stat-card {
+          border-top: 4px solid #15803d;
+          padding: 16px 18px;
+        }
+
+        .admin-stat-card p {
+          color: #425348;
+          font-weight: 650;
+          margin-bottom: 6px;
+        }
+
+        .admin-stat-card strong {
+          color: #0d572f;
+          font-size: 27px;
+          line-height: 1.15;
+        }
+
+        .admin-shell h2,
+        .admin-shell h3 {
+          letter-spacing: -.2px;
+        }
+
+        .admin-shell h3 {
+          color: #17452d;
+        }
+
+        .admin-shell input:not([type="checkbox"]):not([type="radio"]),
+        .admin-shell select,
+        .admin-shell textarea,
+        .admin-input {
+          border: 1px solid #aebfb2 !important;
+          color: #17251d !important;
+          background: #ffffff !important;
+          border-radius: 8px;
+        }
+
+        .admin-shell input:focus,
+        .admin-shell select:focus,
+        .admin-shell textarea:focus {
+          outline: 3px solid rgba(21, 128, 61, .16);
+          border-color: #15803d !important;
+        }
+
+        .admin-shell label {
+          color: #263b2d;
+          font-weight: 650;
+        }
+
+        .admin-shell table {
+          width: 100%;
+          border-collapse: separate;
+          border-spacing: 0;
+          overflow: hidden;
+          border: 1px solid #cbd8cf;
+          border-radius: 10px;
+          background: #ffffff;
+          font-size: 13px;
+        }
+
+        .admin-shell thead th {
+          background: #e5eee8;
+          color: #173d29;
+          font-weight: 800;
+          border-bottom: 2px solid #b9cbbf;
+          padding: 11px 12px;
+          text-align: left;
+          white-space: nowrap;
+        }
+
+        .admin-shell tbody td {
+          color: #26372c;
+          border-bottom: 1px solid #e0e8e2;
+          padding: 10px 12px;
+          vertical-align: middle;
+        }
+
+        .admin-shell tbody tr:nth-child(even) td {
+          background: #f7faf8;
+        }
+
+        .admin-shell tbody tr:hover td {
+          background: #edf7f0;
+        }
+
+        .admin-shell tbody tr:last-child td {
+          border-bottom: 0;
+        }
+
+        .admin-shell button {
+          transition: filter .15s ease, transform .15s ease;
+        }
+
+        .admin-shell button:hover:not(:disabled) {
+          filter: brightness(.96);
+        }
+
+        .admin-shell button:focus-visible {
+          outline: 3px solid rgba(21, 128, 61, .28);
+          outline-offset: 2px;
+        }
+
+        .admin-nav-button {
+          padding: 10px 12px;
+          border-radius: 9px;
+        }
+
+        .admin-nav-button.active {
+          box-shadow: inset 4px 0 0 #16a34a;
+          font-weight: 800;
+        }
+
+        .admin-action-row {
+          margin-bottom: 13px;
+        }
+
         @media (max-width: 850px) {
           .admin-main {
             margin-left: 0;
