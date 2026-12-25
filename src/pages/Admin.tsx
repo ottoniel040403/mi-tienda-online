@@ -19,6 +19,7 @@ import {
 type AdminSection =
   | "overview"
   | "orders"
+  | "offlineOrders"
   | "products"
   | "categories"
   | "inventory"
@@ -391,6 +392,13 @@ export default function Admin() {
     useState<number | null>(null);
   const [orderStatusDraft, setOrderStatusDraft] = useState("new");
   const [savingOrderStatus, setSavingOrderStatus] = useState(false);
+  const [offlineOrderForm, setOfflineOrderForm] = useState({
+    originalOrderNumber: "", customerName: "", phone: "", address: "",
+    locality: "", references: "", instructions: "", deliveryDate: "",
+    shipping: "0", productId: "", quantity: "1"
+  });
+  const [offlineItems, setOfflineItems] = useState<Array<{productId:number; quantity:number}>>([]);
+  const [savingOfflineOrder, setSavingOfflineOrder] = useState(false);
 
  const [storeSettings, setStoreSettings] =
     useState<StoreSettings | null>(null);
@@ -641,6 +649,46 @@ export default function Admin() {
       );
     } finally {
       setLoadingOrders(false);
+    }
+  }
+
+  async function submitOfflineOrder(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!offlineItems.length) {
+      setError("Agrega al menos un producto al pedido.");
+      return;
+    }
+    setSavingOfflineOrder(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/orders/offline", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName: offlineOrderForm.customerName,
+          phone: offlineOrderForm.phone,
+          address: offlineOrderForm.address,
+          locality: offlineOrderForm.locality,
+          references: offlineOrderForm.references,
+          deliveryNotes: [offlineOrderForm.originalOrderNumber ? `Importado desde SMS ${offlineOrderForm.originalOrderNumber}.` : "", offlineOrderForm.instructions].filter(Boolean).join(" "),
+          deliveryDate: offlineOrderForm.deliveryDate || null,
+          shippingCents: Math.round(Number(offlineOrderForm.shipping || 0) * 100),
+          paymentMethod: "cash_on_delivery",
+          items: offlineItems
+        })
+      });
+      const data: MutationResponse & { orderNumber?: string } = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.error || data.message || "No se pudo registrar el pedido.");
+      setNotice(`Pedido offline importado correctamente. Nuevo número: ${data.orderNumber || "registrado"}. Referencia recibida: ${offlineOrderForm.originalOrderNumber || "sin número"}.`);
+      setOfflineOrderForm({ originalOrderNumber:"", customerName:"", phone:"", address:"", locality:"", references:"", instructions:"", deliveryDate:"", shipping:"0", productId:"", quantity:"1" });
+      setOfflineItems([]);
+      await Promise.all([loadOrders(), loadProducts()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo importar el pedido.");
+    } finally {
+      setSavingOfflineOrder(false);
     }
   }
 
@@ -1320,6 +1368,7 @@ export default function Admin() {
       icon: ShoppingBag,
       badge: newOrdersCount
     },
+    { id: "offlineOrders" as const, label: "Agregar pedidos offline", icon: Plus },
     {
       id: "products" as const,
       label: "Productos",
@@ -1358,6 +1407,7 @@ export default function Admin() {
   const sectionTitles: Record<AdminSection, string> = {
     overview: "Resumen general",
     orders: "Gestión de pedidos",
+    offlineOrders: "Agregar pedidos offline",
     products: "Gestión de productos",
     categories: "Gestión de categorías",
     inventory: "Control de inventario",
@@ -2275,6 +2325,39 @@ export default function Admin() {
             </section>
           </>
         )}
+        {activeSection === "offlineOrders" && (
+          <section style={cardStyle}>
+            <h2 className="admin-section-heading">Agregar pedidos offline</h2>
+            <p className="admin-muted">Copia aquí los datos recibidos por SMS. El pedido se registrará en el servidor y se comprobarán los precios y las existencias actuales.</p>
+            <form onSubmit={submitOfflineOrder} style={{ display:"grid", gap:14 }}>
+              <label style={labelStyle}>Número original del SMS (PEND-...)
+                <input style={inputStyle} value={offlineOrderForm.originalOrderNumber} onChange={e=>setOfflineOrderForm(f=>({...f,originalOrderNumber:e.target.value}))} placeholder="PEND-..." />
+              </label>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
+                <label style={labelStyle}>Nombre del cliente<input required style={inputStyle} value={offlineOrderForm.customerName} onChange={e=>setOfflineOrderForm(f=>({...f,customerName:e.target.value}))}/></label>
+                <label style={labelStyle}>Teléfono<input required style={inputStyle} value={offlineOrderForm.phone} onChange={e=>setOfflineOrderForm(f=>({...f,phone:e.target.value}))}/></label>
+                <label style={labelStyle}>Dirección<input required style={inputStyle} value={offlineOrderForm.address} onChange={e=>setOfflineOrderForm(f=>({...f,address:e.target.value}))}/></label>
+                <label style={labelStyle}>Municipio<input style={inputStyle} value={offlineOrderForm.locality} onChange={e=>setOfflineOrderForm(f=>({...f,locality:e.target.value}))}/></label>
+                <label style={labelStyle}>Referencias<input style={inputStyle} value={offlineOrderForm.references} onChange={e=>setOfflineOrderForm(f=>({...f,references:e.target.value}))}/></label>
+                <label style={labelStyle}>Fecha estimada de entrega<input type="date" style={inputStyle} value={offlineOrderForm.deliveryDate} onChange={e=>setOfflineOrderForm(f=>({...f,deliveryDate:e.target.value}))}/></label>
+                <label style={labelStyle}>Instrucciones<textarea style={inputStyle} value={offlineOrderForm.instructions} onChange={e=>setOfflineOrderForm(f=>({...f,instructions:e.target.value}))}/></label>
+                <label style={labelStyle}>Costo de envío ($)<input type="number" min="0" step="0.01" style={inputStyle} value={offlineOrderForm.shipping} onChange={e=>setOfflineOrderForm(f=>({...f,shipping:e.target.value}))}/></label>
+              </div>
+              <div style={{border:"1px solid #d1d5db",borderRadius:10,padding:14,display:"grid",gap:10}}>
+                <strong>Productos del pedido</strong>
+                <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 100px auto",gap:8,alignItems:"end"}}>
+                  <label style={labelStyle}>Producto<select style={inputStyle} value={offlineOrderForm.productId} onChange={e=>setOfflineOrderForm(f=>({...f,productId:e.target.value}))}><option value="">Seleccionar producto</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} — ${p.price.toFixed(2)} (stock: {p.stock})</option>)}</select></label>
+                  <label style={labelStyle}>Cantidad<input type="number" min="1" step="1" style={inputStyle} value={offlineOrderForm.quantity} onChange={e=>setOfflineOrderForm(f=>({...f,quantity:e.target.value}))}/></label>
+                  <button type="button" className="admin-secondary-button" onClick={()=>{const id=Number(offlineOrderForm.productId),q=Number(offlineOrderForm.quantity);if(id>0&&Number.isInteger(q)&&q>0){setOfflineItems(items=>{const found=items.find(x=>x.productId===id);return found?items.map(x=>x.productId===id?{...x,quantity:x.quantity+q}:x):[...items,{productId:id,quantity:q}];});setOfflineOrderForm(f=>({...f,productId:"",quantity:"1"}));}}}>Agregar</button>
+                </div>
+                {offlineItems.length===0?<p className="admin-muted">Todavía no has agregado productos.</p>:offlineItems.map(item=>{const product=products.find(p=>p.id===item.productId);return <div key={item.productId} style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center"}}><span>{product?.name||`Producto #${item.productId}`} × {item.quantity} — ${((product?.price||0)*item.quantity).toFixed(2)}</span><button type="button" className="admin-secondary-button" onClick={()=>setOfflineItems(items=>items.filter(x=>x.productId!==item.productId))}>Quitar</button></div>;})}
+              </div>
+              <p className="admin-muted">Forma de pago: Efectivo al recibir. El servidor utilizará los precios actuales y validará el inventario; el total mostrado en el SMS se debe comprobar antes de registrar.</p>
+              <button type="submit" style={primaryButton} disabled={savingOfflineOrder}>{savingOfflineOrder?"Registrando...":"Registrar pedido offline"}</button>
+            </form>
+          </section>
+        )}
+
         {activeSection === "orders" && (
           <section style={cardStyle}>
             <div className="admin-action-row">
