@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ShoppingCart,
   Search,
@@ -21,7 +21,18 @@ const categories = [
   "Otros productos"
 ];
 
+interface HomepageAd { id: number; title: string | null; description: string | null; media_url: string; media_type: "image" | "video"; link_url: string | null; sort_order: number; active: number; }
+
 export default function Home() {
+  const [homepageAds, setHomepageAds] = useState<HomepageAd[]>([]);
+  const [adIndex, setAdIndex] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/ads").then(r => r.json()).then((data: { success?: boolean; ads?: HomepageAd[] }) => {
+      if (!cancelled && data.success) setHomepageAds(data.ads ?? []);
+    }).catch(() => { /* La portada original permanece como alternativa. */ });
+    return () => { cancelled = true; };
+  }, []);
  const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("Todos");
@@ -318,6 +329,12 @@ export default function Home() {
         </div>
       </section>
 
+      {homepageAds.length > 0 ? (
+        <section aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 250, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#123b2a" }}>
+          {(() => { const ad = homepageAds[adIndex % homepageAds.length]; const media = ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} style={{ display: "block", width: "100%", height: "clamp(250px, 42vw, 480px)", objectFit: "cover" }} /> : <video src={ad.media_url} controls playsInline style={{ display: "block", width: "100%", maxHeight: 480, objectFit: "contain" }} />; return <>{ad.link_url ? <a href={ad.link_url} style={{ display: "block", color: "inherit", textDecoration: "none" }}>{media}</a> : media}{(ad.title || ad.description) && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 22px", color: "white", background: "linear-gradient(transparent,rgba(0,0,0,.78))", pointerEvents: "none" }}>{ad.title && <h2 style={{ margin: "18px 0 4px" }}>{ad.title}</h2>}{ad.description && <p style={{ margin: 0 }}>{ad.description}</p>}</div>}</>; })()}
+          {homepageAds.length > 1 && <div style={{ position: "absolute", right: 12, top: 12, display: "flex", gap: 8 }}><button type="button" aria-label="Publicidad anterior" onClick={() => setAdIndex(i => (i - 1 + homepageAds.length) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>‹</button><button type="button" aria-label="Publicidad siguiente" onClick={() => setAdIndex(i => (i + 1) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>›</button></div>}
+        </section>
+      ) : (
       <section className="hero-section">
         <div className="hero-content">
           <span className="hero-label">
@@ -342,6 +359,7 @@ export default function Home() {
           🛍️
         </div>
       </section>
+      )}
 
       <section id="categorias" className="catalog-section">
         <div className="section-heading">
