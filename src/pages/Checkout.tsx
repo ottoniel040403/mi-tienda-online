@@ -25,7 +25,8 @@ export interface CustomerReservation {
   instructions: string;
   contactPreference: string;
   deliveryDate: string;
-  paymentMethod: "Efectivo al recibir";
+  paymentMethod: "Efectivo al recibir" | "Saldo de recompensas";
+  walletPin?: string;
   items: CheckoutItem[];
   subtotal: number;
 }
@@ -93,6 +94,7 @@ export default function Checkout({
   const [walletPin, setWalletPin] = useState("");
   const [walletOrderNumber, setWalletOrderNumber] = useState("");
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"cash_on_delivery" | "rewards_wallet">("cash_on_delivery");
   const [walletMessage, setWalletMessage] = useState("");
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletTransactions, setWalletTransactions] = useState<
@@ -215,6 +217,21 @@ export default function Checkout({
       return;
     }
 
+    if (paymentMethod === "rewards_wallet") {
+      if (walletBalance === null) {
+        setFormError("Primero consulta tu billetera con tu teléfono y PIN.");
+        return;
+      }
+      if (walletBalance < Math.round(subtotal * 100)) {
+        setFormError("Tu saldo no alcanza para pagar el pedido completo. Selecciona efectivo al recibir.");
+        return;
+      }
+      if (!/^\d{6}$/.test(walletPin)) {
+        setFormError("Introduce tu PIN de 6 dígitos para confirmar el pago.");
+        return;
+      }
+    }
+
     if (
       !firstName.trim() ||
       !lastName.trim() ||
@@ -243,7 +260,8 @@ export default function Checkout({
       instructions: instructions.trim(),
       contactPreference,
       deliveryDate,
-      paymentMethod: "Efectivo al recibir",
+      paymentMethod: paymentMethod === "rewards_wallet" ? "Saldo de recompensas" : "Efectivo al recibir",
+      walletPin: paymentMethod === "rewards_wallet" ? walletPin : undefined,
       items: [...items],
       subtotal
     };
@@ -393,7 +411,12 @@ export default function Checkout({
                 style={inputStyle}
                 type="tel"
                 value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+                onChange={(event) => {
+                  setPhone(event.target.value);
+                  setWalletBalance(null);
+                  setWalletTransactions([]);
+                  setWalletMessage("Vuelve a consultar la billetera para verificar este teléfono.");
+                }}
                 placeholder="Número de contacto"
                 required
                 maxLength={30}
@@ -549,8 +572,8 @@ export default function Checkout({
             </p>
           )}
 
-          <p style={{ color: "#8a6650", fontSize: "12px", marginBottom: 0 }}>
-            Por ahora puedes consultar tu saldo; el pago con saldo de billetera todavía no está habilitado en el checkout.
+          <p style={{ color: "#69766d", fontSize: "12px", marginBottom: 0 }}>
+            Para pagar con recompensas, tu saldo debe cubrir el pedido completo. No se puede combinar saldo y efectivo.
           </p>
         </div>
 
@@ -733,31 +756,23 @@ export default function Checkout({
             antes de finalizar el pedido.
           </p>
 
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              padding: "13px",
-              background: "#f7f9f6",
-              borderRadius: "10px"
-            }}
-          >
-            <Banknote size={23} color="#16834d" />
-
-            <div>
-              <strong>Pago en efectivo al recibir</strong>
-
-              <p
-                style={{
-                  margin: "4px 0 0",
-                  fontSize: "13px",
-                  color: "#69766d"
-                }}
-              >
-                No se realizan pagos en línea.
-              </p>
-            </div>
+          <div style={{ marginTop: "18px" }}>
+            <h3 style={{ marginBottom: "10px" }}>Método de pago</h3>
+            <label style={{ display: "flex", gap: "10px", alignItems: "flex-start", padding: "13px", border: "1px solid #dce4dd", borderRadius: "10px", marginBottom: "9px", cursor: "pointer" }}>
+              <input type="radio" name="paymentMethod" checked={paymentMethod === "cash_on_delivery"} onChange={() => setPaymentMethod("cash_on_delivery")} />
+              <span><strong>Efectivo al recibir</strong><br /><small style={{ color: "#69766d" }}>Pagarás el total cuando recibas el pedido.</small></span>
+            </label>
+            <label style={{ display: "flex", gap: "10px", alignItems: "flex-start", padding: "13px", border: "1px solid #dce4dd", borderRadius: "10px", cursor: "pointer", opacity: walletBalance !== null && walletBalance >= Math.round(subtotal * 100) ? 1 : 0.7 }}>
+              <input type="radio" name="paymentMethod" checked={paymentMethod === "rewards_wallet"} onChange={() => setPaymentMethod("rewards_wallet")} />
+              <span><strong>Pagar el pedido completo con recompensas</strong><br /><small style={{ color: "#69766d" }}>Disponible si tu saldo cubre ${subtotal.toFixed(2)}.</small></span>
+            </label>
+            {paymentMethod === "rewards_wallet" && (
+              <div style={{ marginTop: "12px", padding: "13px", background: "#f7fbf8", borderRadius: "10px" }}>
+                <strong>Confirmar con tu PIN</strong>
+                <input style={{ ...inputStyle, marginTop: "8px" }} type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={walletPin} onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="PIN de 6 dígitos" autoComplete="off" />
+                {walletBalance === null ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Consulta primero tu saldo con tu teléfono y PIN.</p> : walletBalance < Math.round(subtotal * 100) ? <p style={{ color: "#a33b3b", fontSize: "12px" }}>Saldo insuficiente. Elige efectivo al recibir.</p> : <p style={{ color: "#16834d", fontSize: "12px" }}>Saldo suficiente para cubrir el pedido completo.</p>}
+              </div>
+            )}
           </div>
         </div>
 
