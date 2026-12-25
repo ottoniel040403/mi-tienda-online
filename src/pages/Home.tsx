@@ -3,8 +3,9 @@ import {
   ShoppingCart,
   Search,
   Menu,
-  Clock,
+  Truck,
   ShieldCheck,
+  Percent,
   X,
   Settings
 } from "lucide-react";
@@ -272,6 +273,24 @@ export default function Home() {
           </button>
         </div>
       </header>
+
+      <section className="store-benefits-top" aria-label="Ventajas de la tienda">
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Truck size={27} /></span>
+          <div><strong>Entrega el mismo día</strong><small>Recibe tu pedido en horas.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><ShieldCheck size={27} /></span>
+          <div><strong>Pago al recibir</strong><small>Paga en efectivo cuando llegue.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Percent size={27} /></span>
+          <div><strong>Ofertas especiales</strong><small>Descuentos todos los días.</small></div>
+        </div>
+      </section>
+
       {accountOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="customer-account-title"
           style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px",overflowY:"auto"}}
@@ -331,6 +350,42 @@ export default function Home() {
 
 
       <style>{`
+        .store-benefits-top {
+          width: min(1280px, calc(100% - 40px));
+          margin: 12px auto 18px;
+          padding: 12px 18px;
+          display: grid;
+          grid-template-columns: 1fr auto 1fr auto 1fr;
+          align-items: center;
+          gap: 18px;
+          box-sizing: border-box;
+          border: 1px solid #b7e4c0;
+          border-radius: 18px;
+          background: linear-gradient(100deg, #effbf1, #e5f7e8);
+          color: #123f28;
+          box-shadow: 0 4px 14px rgba(22, 101, 52, .07);
+        }
+        .store-benefit-item { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; }
+        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #16803d; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
+        .store-benefit-item strong { display: block; font-size: 15px; line-height: 1.2; font-weight: 800; }
+        .store-benefit-item small { display: block; margin-top: 4px; color: #486653; font-size: 12px; line-height: 1.3; }
+        .store-benefit-separator { width: 1px; height: 38px; background: #9dccaa; }
+        @media (max-width: 680px) {
+          .store-benefits-top { width: calc(100% - 28px); margin: 10px auto 14px; padding: 10px 8px; gap: 5px; border-radius: 14px; }
+          .store-benefit-item { flex-direction: column; text-align: center; gap: 5px; }
+          .store-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+          .store-benefit-icon svg { width: 22px; height: 22px; }
+          .store-benefit-item strong { font-size: 10px; line-height: 1.15; }
+          .store-benefit-item small { font-size: 9px; line-height: 1.2; margin-top: 3px; }
+          .store-benefit-separator { height: 48px; }
+        }
+        @media (min-width: 681px) and (max-width: 900px) {
+          .store-benefits-top { gap: 9px; padding: 10px; }
+          .store-benefit-item { gap: 7px; }
+          .store-benefit-item strong { font-size: 12px; }
+          .store-benefit-item small { font-size: 10px; }
+          .store-benefit-icon { width: 40px; height: 40px; flex-basis: 40px; }
+        }
         @media (min-width: 768px) {
           .homepage-ad-banner {
             max-width: 1280px;
@@ -436,25 +491,6 @@ export default function Home() {
         />
       </div>
 
-     <section className="benefits">
-        <div className="benefit">
-          <Clock size={28} />
-
-          <div>
-            <strong>Pedidos fáciles</strong>
-            <small>Reserva tus productos en minutos.</small>
-          </div>
-        </div>
-
-        <div className="benefit">
-          <ShieldCheck size={28} />
-
-          <div>
-            <strong>Pago al recibir</strong>
-            <small>Paga en efectivo cuando llegue.</small>
-          </div>
-        </div>
-      </section>
 
       <footer className="store-footer">
         <strong>Tienda Online</strong>
