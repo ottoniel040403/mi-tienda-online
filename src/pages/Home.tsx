@@ -329,9 +329,41 @@ export default function Home() {
         </div>
       </section>
 
+
+      <style>{`
+        @media (min-width: 768px) {
+          .homepage-ad-banner {
+            max-width: 1280px;
+            min-height: 360px !important;
+            margin: 22px auto 42px !important;
+            background: linear-gradient(110deg, #e7f5e9 0%, #f5faf5 100%) !important;
+          }
+          .homepage-ad-banner .homepage-ad-media {
+            width: 58% !important;
+            height: 360px !important;
+            margin-left: auto;
+            object-fit: contain !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            left: 0 !important;
+            right: auto !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            width: 42%;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 36px 42px !important;
+            background: linear-gradient(90deg, rgba(13,75,44,.96), rgba(13,75,44,.88)) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 { font-size: clamp(26px, 2.5vw, 38px); line-height: 1.12; }
+          .homepage-ad-banner .homepage-ad-caption p { font-size: 17px; line-height: 1.5; }
+        }
+      `}</style>
       {homepageAds.length > 0 ? (
-        <section aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 180, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#f4f7f4" }}>
-          {(() => { const ad = homepageAds[adIndex % homepageAds.length]; const media = ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} /> : <video src={ad.media_url} controls playsInline style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} />; return <>{ad.link_url ? <a href={ad.link_url} style={{ display: "block", color: "inherit", textDecoration: "none" }}>{media}</a> : media}{(ad.title || ad.description) && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 22px", color: "white", background: "linear-gradient(transparent,rgba(0,0,0,.78))", pointerEvents: "none" }}>{ad.title && <h2 style={{ margin: "18px 0 4px" }}>{ad.title}</h2>}{ad.description && <p style={{ margin: 0 }}>{ad.description}</p>}</div>}</>; })()}
+        <section className="homepage-ad-banner" aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 180, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#f4f7f4" }}>
+          {(() => { const ad = homepageAds[adIndex % homepageAds.length]; const media = ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} /> : <video src={ad.media_url} controls playsInline className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} />; return <>{ad.link_url ? <a href={ad.link_url} style={{ display: "block", color: "inherit", textDecoration: "none" }}>{media}</a> : media}{(ad.title || ad.description) && <div className="homepage-ad-caption" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 22px", color: "white", background: "linear-gradient(transparent,rgba(0,0,0,.78))", pointerEvents: "none" }}>{ad.title && <h2 style={{ margin: "18px 0 4px" }}>{ad.title}</h2>}{ad.description && <p style={{ margin: 0 }}>{ad.description}</p>}</div>}</>; })()}
           {homepageAds.length > 1 && <div style={{ position: "absolute", right: 12, top: 12, display: "flex", gap: 8 }}><button type="button" aria-label="Publicidad anterior" onClick={() => setAdIndex(i => (i - 1 + homepageAds.length) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>‹</button><button type="button" aria-label="Publicidad siguiente" onClick={() => setAdIndex(i => (i + 1) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>›</button></div>}
         </section>
       ) : (
