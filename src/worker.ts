@@ -2016,6 +2016,11 @@ async function handleRequest(
     return jsonError("Debes iniciar sesión como administrador.", 401);
   }
 
+  // Importación manual de pedidos recibidos por SMS (solo administrador).
+  if (path === "/api/admin/orders/offline" && method === "POST") {
+    return createOrder(request, env);
+  }
+
   // Gestión administrativa de billeteras y solicitudes.
   if (path === "/api/admin/wallets" && method === "GET") return listAdminWallets(env);
   const walletRequestMatch = path.match(/^\/api\/admin\/wallet-requests\/(\d+)$/);
