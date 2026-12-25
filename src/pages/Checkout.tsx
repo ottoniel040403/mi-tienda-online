@@ -90,6 +90,104 @@ export default function Checkout({
     useState("WhatsApp");
 
   const [formError, setFormError] = useState("");
+  const [walletPin, setWalletPin] = useState("");
+  const [walletOrderNumber, setWalletOrderNumber] = useState("");
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [walletMessage, setWalletMessage] = useState("");
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletTransactions, setWalletTransactions] = useState<
+    Array<{
+      transaction_type: string;
+      amount_cents: number;
+      description: string;
+      created_at: string;
+    }>
+  >([]);
+
+  async function consultWallet() {
+    setWalletMessage("");
+    setWalletBalance(null);
+    setWalletTransactions([]);
+
+    const phoneDigits = phone.replace(/\D/g, "");
+    if (phoneDigits.length < 7) {
+      setWalletMessage("Escribe primero un número de teléfono válido.");
+      return;
+    }
+    if (!/^\d{6}$/.test(walletPin)) {
+      setWalletMessage("Introduce tu PIN de 6 dígitos.");
+      return;
+    }
+
+    setWalletLoading(true);
+    try {
+      const response = await fetch("/api/customer/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, pin: walletPin })
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || data.error || "No se pudo consultar la billetera.");
+      }
+
+      setWalletBalance(Number(data.wallet?.balanceCents ?? 0));
+      setWalletTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+      setWalletMessage("Billetera consultada correctamente.");
+    } catch (error) {
+      setWalletMessage(
+        error instanceof Error ? error.message : "Error consultando la billetera."
+      );
+    } finally {
+      setWalletLoading(false);
+    }
+  }
+
+  async function createWalletPin() {
+    setWalletMessage("");
+    const phoneDigits = phone.replace(/\D/g, "");
+
+    if (phoneDigits.length < 7) {
+      setWalletMessage("Escribe primero un número de teléfono válido.");
+      return;
+    }
+    if (walletOrderNumber.trim().length < 5) {
+      setWalletMessage("Introduce un número de pedido anterior válido.");
+      return;
+    }
+    if (!/^\d{6}$/.test(walletPin)) {
+      setWalletMessage("El PIN debe tener exactamente 6 dígitos.");
+      return;
+    }
+
+    setWalletLoading(true);
+    try {
+      const response = await fetch("/api/customer/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone,
+          orderNumber: walletOrderNumber.trim(),
+          pin: walletPin
+        })
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || data.error || "No se pudo crear el PIN.");
+      }
+
+      setWalletMessage(data.message || "PIN creado correctamente. Ahora consulta tu billetera.");
+      setWalletOrderNumber("");
+    } catch (error) {
+      setWalletMessage(
+        error instanceof Error ? error.message : "Error creando el PIN."
+      );
+    } finally {
+      setWalletLoading(false);
+    }
+  }
 
   const deliveryDate = calculateDeliveryDate();
 
@@ -305,6 +403,140 @@ export default function Checkout({
               </select>
             </div>
           </div>
+        </div>
+
+        <div
+          style={{
+            background: "#f7fbf8",
+            border: "1px solid #dcebdd",
+            borderRadius: "14px",
+            padding: "20px",
+            marginBottom: "20px"
+          }}
+        >
+          <h3 style={{ marginTop: 0, color: "#26352b" }}>
+            Billetera de recompensas
+          </h3>
+          <p style={{ color: "#69766d", fontSize: "13px", marginTop: 0 }}>
+            Consulta tus recompensas acumuladas. La tienda acredita el 2 % de las compras cuando el pedido se marca como entregado.
+          </p>
+
+          <label style={labelStyle}>PIN de 6 dígitos</label>
+          <input
+            style={inputStyle}
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={walletPin}
+            onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="••••••"
+            autoComplete="off"
+          />
+
+          <button
+            type="button"
+            onClick={consultWallet}
+            disabled={walletLoading}
+            style={{
+              width: "100%",
+              padding: "12px",
+              marginTop: "10px",
+              border: 0,
+              borderRadius: "10px",
+              background: "#16834d",
+              color: "#fff",
+              fontWeight: 700,
+              cursor: walletLoading ? "wait" : "pointer"
+            }}
+          >
+            {walletLoading ? "Consultando..." : "Consultar mi saldo"}
+          </button>
+
+          {walletBalance !== null && (
+            <div
+              style={{
+                marginTop: "14px",
+                padding: "15px",
+                borderRadius: "10px",
+                background: "#fff",
+                border: "1px solid #dcebdd"
+              }}
+            >
+              <span style={{ color: "#69766d", fontSize: "13px" }}>
+                Saldo disponible
+              </span>
+              <div style={{ fontSize: "28px", fontWeight: 800, color: "#16834d" }}>
+                ${(walletBalance / 100).toFixed(2)}
+              </div>
+              {walletTransactions.length > 0 && (
+                <div style={{ marginTop: "12px" }}>
+                  <strong style={{ fontSize: "13px" }}>Movimientos recientes</strong>
+                  {walletTransactions.slice(0, 5).map((transaction, index) => (
+                    <div
+                      key={`${transaction.created_at}-${index}`}
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: "10px",
+                        padding: "8px 0",
+                        borderBottom: "1px solid #edf0ed",
+                        fontSize: "13px"
+                      }}
+                    >
+                      <span>{transaction.description || transaction.transaction_type}</span>
+                      <strong>${(transaction.amount_cents / 100).toFixed(2)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <details style={{ marginTop: "16px" }}>
+            <summary style={{ cursor: "pointer", color: "#16834d", fontWeight: 600 }}>
+              ¿Todavía no tienes PIN? Crear mi PIN
+            </summary>
+            <p style={{ color: "#69766d", fontSize: "13px" }}>
+              Para verificar tu identidad, necesitas un número de pedido anterior asociado a este teléfono.
+            </p>
+            <label style={labelStyle}>Número de pedido anterior</label>
+            <input
+              style={inputStyle}
+              value={walletOrderNumber}
+              onChange={(event) => setWalletOrderNumber(event.target.value)}
+              placeholder="Ejemplo: PED-12345"
+              maxLength={80}
+            />
+            <button
+              type="button"
+              onClick={createWalletPin}
+              disabled={walletLoading}
+              style={{
+                width: "100%",
+                padding: "12px",
+                marginTop: "10px",
+                border: "1px solid #16834d",
+                borderRadius: "10px",
+                background: "#fff",
+                color: "#16834d",
+                fontWeight: 700,
+                cursor: walletLoading ? "wait" : "pointer"
+              }}
+            >
+              {walletLoading ? "Procesando..." : "Crear PIN"}
+            </button>
+          </details>
+
+          {walletMessage && (
+            <p role="status" style={{ marginBottom: 0, fontSize: "13px", color: "#35463a" }}>
+              {walletMessage}
+            </p>
+          )}
+
+          <p style={{ color: "#8a6650", fontSize: "12px", marginBottom: 0 }}>
+            Por ahora puedes consultar tu saldo; el pago con saldo de billetera todavía no está habilitado en el checkout.
+          </p>
         </div>
 
         <div
