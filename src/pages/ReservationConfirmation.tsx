@@ -84,7 +84,7 @@ export default function ReservationConfirmation({
   const whatsappUrl =
     `https://wa.me/?text=${encodeURIComponent(invoiceMessage)}`;
   const smsUrl =
-    `sms:${reservation.phone.replace(/[^0-9+]/g, "")}?body=${encodeURIComponent(invoiceMessage)}`;
+    `sms:56433122?body=${encodeURIComponent(invoiceMessage)}`;
 
   return (
     <main
