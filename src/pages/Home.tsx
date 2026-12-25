@@ -29,6 +29,9 @@ export default function Home() {
 
   const [walletPhone, setWalletPhone] = useState("");
   const [walletPin, setWalletPin] = useState("");
+  const [walletName, setWalletName] = useState("");
+  const [walletRequestLoading, setWalletRequestLoading] = useState(false);
+  const [walletRequestMessage, setWalletRequestMessage] = useState("");
   const [walletData, setWalletData] = useState<{
     customerName: string;
     balanceCents: number;
@@ -93,6 +96,37 @@ export default function Home() {
       );
     } finally {
       setWalletLoading(false);
+    }
+  }
+
+
+  async function requestWalletCreation() {
+    setWalletRequestMessage("");
+    if (walletName.trim().length < 2 || walletPhone.replace(/\D/g, "").length < 7 || !/^\d{6}$/.test(walletPin)) {
+      setWalletRequestMessage("Introduce tu nombre, un móvil válido y un PIN de 6 dígitos.");
+      return;
+    }
+    setWalletRequestLoading(true);
+    try {
+      const response = await fetch("/api/customer/wallet-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerName: walletName.trim(), phone: walletPhone, pin: walletPin })
+      });
+      const data = await response.json() as {success?:boolean;message?:string;error?:string;whatsapp?:string;requestId?:number};
+      if (!response.ok || !data.success) throw new Error(data.message || data.error || "No se pudo enviar la solicitud.");
+      setWalletRequestMessage(data.message || "Solicitud enviada.");
+      if (data.whatsapp) {
+        const digits = data.whatsapp.replace(/\D/g, "");
+        const message = `Solicitud de creación de billetera #${data.requestId}\nNombre: ${walletName.trim()}\nTeléfono del cliente: ${walletPhone}\nEl cliente solicita aprobación manual de su billetera de recompensas.`;
+        window.location.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+      } else {
+        setWalletRequestMessage((data.message || "Solicitud enviada.") + " Configura el WhatsApp de la tienda en Administración > Configuración para recibir el aviso.");
+      }
+    } catch (error) {
+      setWalletRequestMessage(error instanceof Error ? error.message : "Error enviando la solicitud.");
+    } finally {
+      setWalletRequestLoading(false);
     }
   }
 
@@ -345,6 +379,15 @@ export default function Home() {
               boxSizing: "border-box"
             }}
           />
+
+          <div style={{ margin: "4px 0 16px", padding: "15px", background: "#ffffff", border: "1px solid #bbf7d0", borderRadius: "10px" }}>
+            <h3 style={{ margin: "0 0 8px", color: "#166534" }}>¿No tienes billetera? Solicita una</h3>
+            <p style={{ margin: "0 0 12px", color: "#4b5563", fontSize: "13px" }}>La solicitud llegará al WhatsApp de la tienda. El administrador debe aprobarla antes de activar tu cuenta.</p>
+            <label htmlFor="wallet-register-name" style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}>Nombre completo</label>
+            <input id="wallet-register-name" value={walletName} onChange={e => setWalletName(e.target.value)} placeholder="Tu nombre" style={{ width: "100%", padding: "12px", border: "1px solid #d1d5db", borderRadius: "9px", marginBottom: "10px", boxSizing: "border-box" }} />
+            <button type="button" onClick={requestWalletCreation} disabled={walletRequestLoading} style={{ width: "100%", padding: "12px", background: "#ffffff", color: "#166534", border: "1px solid #16a34a", borderRadius: "9px", fontWeight: 700, cursor: "pointer" }}>{walletRequestLoading ? "Enviando solicitud..." : "Solicitar creación de billetera"}</button>
+            {walletRequestMessage && <p role="status" style={{ color: "#166534", fontSize: "13px", marginBottom: 0 }}>{walletRequestMessage}</p>}
+          </div>
 
           <button
             type="button"
