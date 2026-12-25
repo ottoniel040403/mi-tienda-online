@@ -906,93 +906,49 @@ async function createOrder(
   env: Env
 ): Promise<Response> {
   const order = await readOrderRequest(request);
-
-  if (!order) {
-    return jsonError("Los datos del pedido no son válidos.");
-  }
+  if (!order) return jsonError("Los datos del pedido no son válidos.");
 
   try {
     const products: ProductRow[] = [];
-
     for (const item of order.items) {
       const product = await getProduct(env, item.productId);
-
       if (!product || !product.active) {
         return jsonError("Uno de los productos ya no está disponible.", 409);
       }
-
       if (product.stock < item.quantity) {
-        return jsonError(
-          `No hay existencias suficientes de ${product.name}.`,
-          409
-        );
+        return jsonError(`No hay existencias suficientes de ${product.name}.`, 409);
       }
-
       products.push(product);
     }
 
-    const allocations = new Map<
-      number,
-      Array<{ lotId: number; quantity: number }>
-    >();
-
+    const allocations = new Map<number, Array<{ lotId: number; quantity: number }>>();
     for (const item of order.items) {
       const product = products.find(p => p.id === item.productId)!;
-
       const lotResult = await env.DB.prepare(`
         SELECT id, product_id, available_quantity, expiration_date
         FROM inventory_lots
-        WHERE product_id = ?
-          AND available_quantity > 0
-          AND status = 'active'
-        ORDER BY
-          CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
-          expiration_date ASC,
-          id ASC
+        WHERE product_id = ? AND available_quantity > 0 AND status = 'active'
+        ORDER BY CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
+          expiration_date ASC, id ASC
       `).bind(product.id).all<LotRow>();
-
-      const lots = lotResult.results ?? [];
       let remaining = item.quantity;
-
-      const productAllocations: Array<{
-        lotId: number;
-        quantity: number;
-      }> = [];
-
-      for (const lot of lots) {
+      const productAllocations: Array<{ lotId: number; quantity: number }> = [];
+      for (const lot of lotResult.results ?? []) {
         if (remaining <= 0) break;
-
-        const quantity = Math.min(
-          remaining,
-          lot.available_quantity
-        );
-
-        productAllocations.push({
-          lotId: lot.id,
-          quantity
-        });
-
+        const quantity = Math.min(remaining, lot.available_quantity);
+        productAllocations.push({ lotId: lot.id, quantity });
         remaining -= quantity;
       }
-
       if (remaining > 0) {
-        return jsonError(
-          `No hay lotes suficientes para ${product.name}. Contacta con la tienda.`,
-          409
-        );
+        return jsonError(`No hay lotes suficientes para ${product.name}. Contacta con la tienda.`, 409);
       }
-
       allocations.set(product.id, productAllocations);
     }
 
-    const subtotalCents = order.items.reduce(
-      (sum, item) => {
-        const product = products.find(p => p.id === item.productId)!;
-        return sum + product.price_cents * item.quantity;
-      },
-      0
-    );
-
+    const subtotalCents = order.items.reduce((sum, item) => {
+      const product = products.find(p => p.id === item.productId)!;
+      return sum + product.price_cents * item.quantity;
+    }, 0);
     const totalCents = subtotalCents + order.shippingCents;
 
     let payingWalletId: number | null = null;
@@ -1008,13 +964,10 @@ async function createOrder(
         pin_hash: string | null; pin_failed_attempts: number;
         pin_locked_until: number; is_blocked: number;
       }>();
-
       if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
         return jsonError("No existe una billetera aprobada para este teléfono. Solicita su creación al administrador.", 404);
       }
-      if (wallet.is_blocked) {
-        return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
-      }
+      if (wallet.is_blocked) return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
       const now = Date.now();
       if (wallet.pin_locked_until > now) {
         const seconds = Math.ceil((wallet.pin_locked_until - now) / 1000);
@@ -1032,47 +985,70 @@ async function createOrder(
           ? "PIN incorrecto. Billetera bloqueada durante 15 minutos."
           : "PIN incorrecto.", 401);
       }
-      await env.DB.prepare(`UPDATE customer_wallets SET pin_failed_attempts = 0, pin_locked_until = 0 WHERE id = ?`).bind(wallet.id).run();
       if (wallet.balance_cents < totalCents) {
-        return jsonError("El saldo de recompensas no alcanza para pagar el pedido completo. Selecciona efectivo al recibir.", 409);
+        return jsonError("El saldo de recompensas no alcanza para pagar el total, incluido el envío. Selecciona efectivo al recibir.", 409);
       }
       payingWalletId = wallet.id;
     }
 
-    const orderNumber =
-      `PED-${Date.now()}-${crypto.randomUUID()
-        .replace(/-/g, "")
-        .slice(0, 8).toUpperCase()}`;
-
+    const orderNumber = `PED-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
     const statements: D1PreparedStatement[] = [];
+
+    // El INSERT del pedido actúa como puerta atómica: comprueba saldo, stock y
+    // cada lote dentro de la misma transacción D1 antes de permitir los débitos.
+    let gateSql = `
+      INSERT INTO orders (
+        order_number, customer_name, customer_phone,
+        delivery_address, locality, "references",
+        delivery_notes, preferred_contact, delivery_date,
+        subtotal_cents, shipping_cents, total_cents,
+        payment_method, status, created_at
+      )
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', CURRENT_TIMESTAMP
+      WHERE 1 = 1
+    `;
+    const gateBindings: unknown[] = [
+      orderNumber, order.customerName, order.phone, order.address,
+      order.locality, order.references, order.deliveryNotes,
+      order.preferredContact, order.deliveryDate, subtotalCents,
+      order.shippingCents, totalCents,
+      payingWalletId !== null ? 'rewards_wallet' : 'cash_on_delivery'
+    ];
+
+    if (payingWalletId !== null) {
+      gateSql += ` AND EXISTS (
+        SELECT 1 FROM customer_wallets
+        WHERE id = ? AND balance_cents >= ? AND is_blocked = 0
+      )`;
+      gateBindings.push(payingWalletId, totalCents);
+    }
+
+    for (const item of order.items) {
+      gateSql += ` AND EXISTS (
+        SELECT 1 FROM products WHERE id = ? AND active = 1 AND stock >= ?
+      ) AND (
+        SELECT COALESCE(SUM(available_quantity), 0) FROM inventory_lots
+        WHERE product_id = ? AND status = 'active'
+      ) >= ?`;
+      gateBindings.push(item.productId, item.quantity, item.productId, item.quantity);
+      for (const allocation of allocations.get(item.productId) ?? []) {
+        gateSql += ` AND EXISTS (
+          SELECT 1 FROM inventory_lots
+          WHERE id = ? AND product_id = ? AND status = 'active' AND available_quantity >= ?
+        )`;
+        gateBindings.push(allocation.lotId, item.productId, allocation.quantity);
+      }
+    }
+    statements.push(env.DB.prepare(gateSql).bind(...gateBindings));
 
     if (payingWalletId !== null) {
       statements.push(env.DB.prepare(`
-        INSERT INTO orders (
-          order_number, customer_name, customer_phone,
-          delivery_address, locality, "references",
-          delivery_notes, preferred_contact, delivery_date,
-          subtotal_cents, shipping_cents, total_cents,
-          payment_method, status, created_at
-        )
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          'rewards_wallet', 'new', CURRENT_TIMESTAMP
-        WHERE EXISTS (
-          SELECT 1 FROM customer_wallets
-          WHERE id = ? AND balance_cents >= ?
-        )
-      `).bind(orderNumber, order.customerName, order.phone, order.address,
-        order.locality, order.references, order.deliveryNotes,
-        order.preferredContact, order.deliveryDate, subtotalCents,
-        order.shippingCents, totalCents, payingWalletId, totalCents));
-
-      statements.push(env.DB.prepare(`
         UPDATE customer_wallets
-        SET balance_cents = balance_cents - ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND balance_cents >= ?
+        SET balance_cents = balance_cents - ?, pin_failed_attempts = 0,
+          pin_locked_until = 0, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND balance_cents >= ? AND is_blocked = 0
           AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
       `).bind(totalCents, payingWalletId, totalCents, orderNumber));
-
       statements.push(env.DB.prepare(`
         INSERT INTO reward_transactions (
           wallet_id, order_id, transaction_type, amount_cents, description
@@ -1080,154 +1056,75 @@ async function createOrder(
         SELECT ?, id, 'spent', ?, ? FROM orders WHERE order_number = ?
       `).bind(payingWalletId, -totalCents,
         `Pago del pedido ${orderNumber} con recompensas`, orderNumber));
-    } else {
-      statements.push(env.DB.prepare(`
-        INSERT INTO orders (
-          order_number, customer_name, customer_phone,
-          delivery_address, locality, "references",
-          delivery_notes, preferred_contact, delivery_date,
-          subtotal_cents, shipping_cents, total_cents,
-          payment_method, status, created_at
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          'cash_on_delivery', 'new', CURRENT_TIMESTAMP)
-      `).bind(orderNumber, order.customerName, order.phone, order.address,
-        order.locality, order.references, order.deliveryNotes,
-        order.preferredContact, order.deliveryDate, subtotalCents,
-        order.shippingCents, totalCents));
     }
 
     for (const item of order.items) {
       const product = products.find(p => p.id === item.productId)!;
-      const newStock = product.stock - item.quantity;
       const movementNote = `Pedido ${orderNumber}`;
-
       statements.push(env.DB.prepare(`
         INSERT INTO order_items (
-          order_id, product_id, product_name,
-          quantity, unit_price_cents
+          order_id, product_id, product_name, quantity, unit_price_cents
         )
-        SELECT id, ?, ?, ?, ?
-        FROM orders
-        WHERE order_number = ?
-      `).bind(
-        product.id,
-        product.name,
-        item.quantity,
-        product.price_cents,
-        orderNumber
-      ));
+        SELECT id, ?, ?, ?, ? FROM orders WHERE order_number = ?
+      `).bind(product.id, product.name, item.quantity, product.price_cents, orderNumber));
 
       statements.push(env.DB.prepare(`
         UPDATE products
-        SET stock = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND stock = ? AND stock >= ?
+        SET stock = stock - ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND stock >= ?
           AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
-      `).bind(
-        newStock,
-        product.id,
-        product.stock,
-        item.quantity,
-        orderNumber
-      ));
+      `).bind(item.quantity, product.id, item.quantity, orderNumber));
 
       statements.push(env.DB.prepare(`
         INSERT INTO inventory_movements (
-          product_id, movement_type, quantity,
-          previous_stock, new_stock, note,
-          performed_by, created_at
+          product_id, movement_type, quantity, previous_stock, new_stock,
+          note, performed_by, created_at
         )
-        SELECT ?, 'sale', ?, ?, ?, ?,
+        SELECT id, 'sale', ?, stock + ?, stock, ?,
           'online-order', CURRENT_TIMESTAMP
-        WHERE EXISTS (
-          SELECT 1 FROM products
-          WHERE id = ? AND stock = ?
-        )
-      `).bind(
-        product.id,
-        item.quantity,
-        product.stock,
-        newStock,
-        movementNote,
-        product.id,
-        newStock
-      ));
+        FROM products
+        WHERE id = ? AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
+      `).bind(item.quantity, item.quantity, movementNote, product.id, orderNumber));
 
       for (const allocation of allocations.get(product.id) ?? []) {
         statements.push(env.DB.prepare(`
           UPDATE inventory_lots
           SET available_quantity = available_quantity - ?,
-              status = CASE
-                WHEN available_quantity - ? <= 0
-                THEN 'depleted'
-                ELSE 'active'
-              END
-          WHERE id = ?
-            AND product_id = ?
-            AND status = 'active'
+            status = CASE WHEN available_quantity - ? <= 0 THEN 'depleted' ELSE 'active' END
+          WHERE id = ? AND product_id = ? AND status = 'active'
             AND available_quantity >= ?
             AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
-        `).bind(
-          allocation.quantity,
-                    allocation.quantity,
-          allocation.lotId,
-          product.id,
-          allocation.quantity,
-          orderNumber
-        ));
-
+        `).bind(allocation.quantity, allocation.quantity, allocation.lotId,
+          product.id, allocation.quantity, orderNumber));
         statements.push(env.DB.prepare(`
-          INSERT INTO inventory_movement_lots (
-            movement_id, lot_id, quantity
-          )
-          SELECT
-            (SELECT id FROM inventory_movements
-             WHERE product_id = ?
-               AND movement_type = 'sale'
-               AND note = ?
-             ORDER BY id DESC LIMIT 1),
-            ?,
-            ?
+          INSERT INTO inventory_movement_lots (movement_id, lot_id, quantity)
+          SELECT (
+            SELECT id FROM inventory_movements
+            WHERE product_id = ? AND movement_type = 'sale' AND note = ?
+            ORDER BY id DESC LIMIT 1
+          ), ?, ?
           WHERE EXISTS (
             SELECT 1 FROM inventory_movements
-            WHERE product_id = ?
-              AND movement_type = 'sale'
-              AND note = ?
+            WHERE product_id = ? AND movement_type = 'sale' AND note = ?
           )
-        `).bind(
-          product.id,
-          movementNote,
-          allocation.lotId,
-          allocation.quantity,
-          product.id,
-          movementNote
-        ));
+        `).bind(product.id, movementNote, allocation.lotId,
+          allocation.quantity, product.id, movementNote));
       }
     }
 
     const results = await env.DB.batch(statements);
-
     if (results.some(result => !result.success)) {
       console.error("Falló una operación al registrar el pedido.");
-      return jsonError(
-        "No se pudo completar el pedido. Comprueba primero si aparece registrado antes de volver a enviarlo.",
-        500
-      );
+      return jsonError("No se pudo completar el pedido. Comprueba primero si aparece registrado antes de volver a enviarlo.", 500);
     }
 
     const savedOrder = await env.DB.prepare(`
-      SELECT id FROM orders
-      WHERE order_number = ?
-      LIMIT 1
+      SELECT id FROM orders WHERE order_number = ? LIMIT 1
     `).bind(orderNumber).first<{ id: number }>();
-
     if (!savedOrder) {
-      if (payingWalletId !== null) {
-        return jsonError("El saldo cambió y ya no alcanza para pagar el pedido completo. No se registró el pedido; selecciona efectivo al recibir.", 409);
-      }
       return jsonError(
-        "No se pudo confirmar el pedido. Comprueba el panel antes de repetirlo.",
-        500
+        "El saldo, el inventario o los lotes cambiaron antes de confirmar el pedido. No se realizó ningún cobro; revisa el carrito e inténtalo nuevamente.",
+        409
       );
     }
 
@@ -1244,12 +1141,10 @@ async function createOrder(
     });
   } catch (error) {
     console.error("Error creando pedido:", error);
-    return jsonError(
-      "Ocurrió un error al guardar el pedido. Comprueba primero si ya aparece registrado.",
-      500
-    );
+    return jsonError("Ocurrió un error al guardar el pedido. Comprueba primero si ya aparece registrado.", 500);
   }
 }
+
 async function listAdminOrders(env: Env): Promise<Response> {
   try {
     const result = await env.DB.prepare(`
@@ -1353,76 +1248,36 @@ async function updateAdminOrderStatus(
         ...savedSettings
       };
 
-      const phone = order.customer_phone.replace(/[^\d+]/g, "");
+      const phone = normalizeCustomerPhone(order.customer_phone);
       if (settings.rewardsEnabled && phone.length >= 7) {
-        // Recompensa proporcional exacta: 2% del subtotal, en centavos.
+        await ensureWalletTables(env);
+        // Solo billeteras aprobadas reciben recompensas. No se crean aquí.
         const rewardCents = Math.floor(order.subtotal_cents * 0.02);
-
         if (rewardCents > 0) {
-          await env.DB.prepare(`
-            INSERT INTO customer_wallets (
-              customer_phone,
-              customer_name
-            )
-            VALUES (?, ?)
-            ON CONFLICT(customer_phone)
-            DO UPDATE SET
-              customer_name = CASE
-                WHEN excluded.customer_name != ''
-                THEN excluded.customer_name
-                ELSE customer_wallets.customer_name
-              END,
-              updated_at = CURRENT_TIMESTAMP
-          `).bind(
-            phone,
-            order.customer_name
-          ).run();
-
           const wallet = await env.DB.prepare(`
-            SELECT id
-            FROM customer_wallets
-            WHERE customer_phone = ?
+            SELECT id FROM customer_wallets WHERE customer_phone = ? LIMIT 1
           `).bind(phone).first<{ id: number }>();
-
           if (wallet) {
-            await env.DB.prepare(`
-              INSERT OR IGNORE INTO reward_transactions (
-                wallet_id,
-                order_id,
-                transaction_type,
-                amount_cents,
-                description
-              )
-              SELECT
-                ?,
-                id,
-                'earned',
-                ?,
-                ?
-              FROM orders
-              WHERE id = ?
-                AND status = 'delivered'
-            `).bind(
-              wallet.id,
-              rewardCents,
-              `Recompensa por el pedido #${orderId}`,
-              orderId
-            ).run();
-
-            await env.DB.prepare(`
-              UPDATE customer_wallets
-              SET
-                balance_cents = (
+            // El índice único parcial por order_id impide acreditar dos veces
+            // aunque el administrador vuelva a guardar el estado "delivered".
+            await env.DB.batch([
+              env.DB.prepare(`
+                INSERT OR IGNORE INTO reward_transactions (
+                  wallet_id, order_id, transaction_type, amount_cents, description
+                )
+                SELECT ?, id, 'earned', ?, ? FROM orders
+                WHERE id = ? AND status = 'delivered'
+              `).bind(wallet.id, rewardCents,
+                `Recompensa por el pedido #${orderId}`, orderId),
+              env.DB.prepare(`
+                UPDATE customer_wallets
+                SET balance_cents = (
                   SELECT COALESCE(SUM(amount_cents), 0)
-                  FROM reward_transactions
-                  WHERE wallet_id = ?
-                ),
-                updated_at = CURRENT_TIMESTAMP
-              WHERE id = ?
-            `).bind(
-              wallet.id,
-              wallet.id
-            ).run();
+                  FROM reward_transactions WHERE wallet_id = ?
+                ), updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+              `).bind(wallet.id, wallet.id)
+            ]);
           }
         }
       }
