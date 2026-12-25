@@ -2214,7 +2214,9 @@ export default function Admin() {
                           Pago:{" "}
                           {order.payment_method === "cash_on_delivery"
                             ? "Efectivo al recibir"
-                            : order.payment_method}
+                            : order.payment_method === "rewards_wallet"
+                              ? "Saldo de recompensas"
+                              : order.payment_method}
                         </span>
 
                         <button
