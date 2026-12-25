@@ -80,10 +80,11 @@ export default function ReservationConfirmation({
     "Quedo pendiente de la confirmación de mi pedido."
   );
 
+  const invoiceMessage = whatsappMessage.join("\n");
   const whatsappUrl =
-    `https://wa.me/?text=${encodeURIComponent(
-      whatsappMessage.join("\n")
-    )}`;
+    `https://wa.me/?text=${encodeURIComponent(invoiceMessage)}`;
+  const smsUrl =
+    `sms:${reservation.phone.replace(/[^0-9+]/g, "")}?body=${encodeURIComponent(invoiceMessage)}`;
 
   return (
     <main
@@ -366,6 +367,27 @@ export default function ReservationConfirmation({
         >
           <MessageCircle size={20} />
           Compartir pedido por WhatsApp
+        </a>
+
+        <a
+          href={smsUrl}
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            gap: "9px",
+            width: "100%",
+            boxSizing: "border-box",
+            padding: "15px",
+            marginTop: "10px",
+            borderRadius: "11px",
+            background: "#245c3b",
+            color: "#fff",
+            textDecoration: "none",
+            fontWeight: 700
+          }}
+        >
+          Enviar resumen por SMS
         </a>
 
         <button
