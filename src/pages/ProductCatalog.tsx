@@ -75,6 +75,8 @@ interface OrderApiResponse {
 const formatPrice = (price: number) =>
   `$${price.toFixed(2)}`;
 
+const PRODUCT_CACHE_KEY = "tienda-online-products-v1";
+
 function getProductEmoji(category: string): string {
   const emojis: Record<string, string> = {
     "Alimentos": "🍚",
@@ -120,6 +122,8 @@ export default function ProductCatalog({
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [isOnline, setIsOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const [usingCachedProducts, setUsingCachedProducts] = useState(false);
 
   const [cart, setCart] = useState<CheckoutItem[]>([]);
   const [localSelectedCategory, setLocalSelectedCategory] =
@@ -138,7 +142,7 @@ export default function ProductCatalog({
 
   async function loadProducts() {
     try {
-      setLoading(true);
+      setLoading((current) => products.length === 0 ? true : current);
       setLoadError("");
 
       const response = await fetch("/api/products", {
@@ -196,20 +200,62 @@ export default function ProductCatalog({
         }
       }
 
-      setProducts(apiProducts.map(normalizeProduct));
+      const normalized = apiProducts.map(normalizeProduct);
+      setProducts(normalized);
+      setUsingCachedProducts(false);
+      try {
+        localStorage.setItem(PRODUCT_CACHE_KEY, JSON.stringify(normalized));
+      } catch (cacheError) {
+        console.warn("No se pudo guardar el catálogo para uso sin conexión.", cacheError);
+      }
     } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "No se pudieron cargar los productos."
-      );
+      let cachedProducts: Product[] = [];
+      try {
+        const cached = localStorage.getItem(PRODUCT_CACHE_KEY);
+        if (cached) cachedProducts = JSON.parse(cached) as Product[];
+      } catch (cacheError) {
+        console.warn("No se pudo leer el catálogo guardado.", cacheError);
+      }
+      if (cachedProducts.length > 0) {
+        setProducts(cachedProducts);
+        setUsingCachedProducts(true);
+        setLoadError("");
+      } else {
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "No se pudieron cargar los productos."
+        );
+      }
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
+    try {
+      const cached = localStorage.getItem(PRODUCT_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Product[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setProducts(parsed);
+          setUsingCachedProducts(true);
+          setLoading(false);
+        }
+      }
+    } catch (error) {
+      console.warn("No se pudo recuperar el catálogo guardado.", error);
+    }
     void loadProducts();
+
+    const handleOnline = () => { setIsOnline(true); void loadProducts(); };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
   }, []);
 
   const search = searchValue ?? localSearch;
@@ -519,6 +565,17 @@ export default function ProductCatalog({
         fontFamily: "Arial, sans-serif"
       }}
     >
+      {!isOnline && (
+        <div role="status" style={{ margin: "12px 0", padding: "12px 14px", borderRadius: "10px", background: "#fff4dc", color: "#76520b", fontSize: "14px" }}>
+          Estás sin conexión. {usingCachedProducts ? "Mostrando el último catálogo guardado en este dispositivo." : "No hay un catálogo guardado en este dispositivo."}
+        </div>
+      )}
+      {isOnline && usingCachedProducts && (
+        <div role="status" style={{ margin: "12px 0", padding: "10px 14px", borderRadius: "10px", background: "#eef7ef", color: "#245c3b", fontSize: "13px" }}>
+          Catálogo guardado disponible; comprobando actualizaciones…
+        </div>
+      )}
+
       <header
         style={{
           display: "flex",
