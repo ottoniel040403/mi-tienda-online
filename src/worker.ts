@@ -2026,6 +2026,58 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
   }
 }
 
+
+// Publicidad de la página de inicio (metadatos guardados en D1).
+async function listHomepageAds(env: Env, includeInactive = false) {
+  const result = await env.DB.prepare(`
+    SELECT id, title, description, media_url, media_type, link_url, sort_order, active
+    FROM homepage_ads ${includeInactive ? "" : "WHERE active = 1"}
+    ORDER BY sort_order ASC, id DESC
+  `).all();
+  return result.results ?? [];
+}
+
+async function handleHomepageAds(request: Request, env: Env, admin: boolean): Promise<Response> {
+  try {
+    const path = new URL(request.url).pathname;
+    const method = request.method.toUpperCase();
+    if (!admin && method === "GET") {
+      return json({ success: true, ads: await listHomepageAds(env, false) }, 200, { "Cache-Control": "public, max-age=60" });
+    }
+    if (admin && method === "GET") return json({ success: true, ads: await listHomepageAds(env, true) });
+    if (admin && method === "POST") {
+      const body = await readJson(request);
+      if (!body || !validText(body.mediaUrl, 8, 2000) || !["image", "video"].includes(String(body.mediaType)) ||
+          (body.title != null && !validText(body.title, 0, 180)) ||
+          (body.description != null && !validText(body.description, 0, 1000)) ||
+          !validInteger(body.sortOrder ?? 0, 0, 100000) || typeof (body.active ?? true) !== "boolean") {
+        return jsonError("Los datos del anuncio no son válidos.");
+      }
+      const result = await env.DB.prepare(`INSERT INTO homepage_ads(title,description,media_url,media_type,link_url,sort_order,active) VALUES(?,?,?,?,?,?,?)`)
+        .bind(typeof body.title === "string" ? body.title.trim().slice(0,180) : null, typeof body.description === "string" ? body.description.trim().slice(0,1000) : null, body.mediaUrl.trim(), body.mediaType, typeof body.linkUrl === "string" ? body.linkUrl.trim().slice(0,1000) || null : null, Number(body.sortOrder ?? 0), body.active === false ? 0 : 1).run();
+      return json({ success: true, id: result.meta.last_row_id, message: "Publicidad guardada." });
+    }
+    const match = path.match(/^\/api\/admin\/ads\/(\d+)$/);
+    if (admin && match && method === "PUT") {
+      const id = Number(match[1]); const body = await readJson(request);
+      if (!body || !validText(body.mediaUrl, 8, 2000) || !["image", "video"].includes(String(body.mediaType)) || !validInteger(body.sortOrder ?? 0, 0, 100000) || typeof body.active !== "boolean") return jsonError("Los datos del anuncio no son válidos.");
+      const result = await env.DB.prepare(`UPDATE homepage_ads SET title=?,description=?,media_url=?,media_type=?,link_url=?,sort_order=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+        .bind(typeof body.title === "string" ? body.title.trim().slice(0,180) : null, typeof body.description === "string" ? body.description.trim().slice(0,1000) : null, body.mediaUrl.trim(), body.mediaType, typeof body.linkUrl === "string" ? body.linkUrl.trim().slice(0,1000) || null : null, Number(body.sortOrder ?? 0), body.active ? 1 : 0, id).run();
+      if (!result.meta.changes) return jsonError("No se encontró el anuncio.",404);
+      return json({ success: true, message: "Publicidad actualizada." });
+    }
+    if (admin && match && method === "DELETE") {
+      const result = await env.DB.prepare("DELETE FROM homepage_ads WHERE id=?").bind(Number(match[1])).run();
+      if (!result.meta.changes) return jsonError("No se encontró el anuncio.",404);
+      return json({ success: true, message: "Publicidad eliminada." });
+    }
+    return jsonError("Método no permitido.",405);
+  } catch (error) {
+    console.error("Error gestionando publicidad:", error);
+    return jsonError("No se pudo gestionar la publicidad.",500);
+  }
+}
+
 async function handleRequest(
   request: Request,
   env: Env
@@ -2055,6 +2107,9 @@ async function handleRequest(
     const session = await getAdminSession(request, env);
     return json({ success:true, authenticated:Boolean(session), username:session?.username ?? session?.email ?? "", role:session?.role ?? "owner" });
   }
+
+  // Publicidad activa para la página de inicio.
+  if (path === "/api/ads" && method === "GET") return handleHomepageAds(request, env, false);
 
   // Productos públicos
   if (path === "/api/products" && method === "GET") {
@@ -2107,6 +2162,9 @@ async function handleRequest(
     const allowed = adminSession?.role === "orders" ? (orderRead || orderWrite || offlineCreate) : orderRead;
     if (!allowed) return jsonError("Tu cuenta no tiene permiso para esta sección.",403);
   }
+
+  // Gestión de publicidad (solo administrador principal).
+  if (path === "/api/admin/ads" || /^\/api\/admin\/ads\/\d+$/.test(path)) return handleHomepageAds(request, env, true);
 
   // Importación manual de pedidos recibidos por SMS (solo administrador).
   if (path === "/api/admin/orders/offline" && method === "POST") {
