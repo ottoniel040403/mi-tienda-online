@@ -397,6 +397,7 @@ export default function Admin() {
   const [showForm, setShowForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [form, setForm] = useState<ProductForm>(emptyForm);
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [categoryForm, setCategoryForm] =
     useState<CategoryForm>(emptyCategoryForm);
 
@@ -969,6 +970,9 @@ export default function Admin() {
     setShowForm(false);
     setEditingId(null);
     setForm(emptyForm);
+    setProductImageFile(null);
+    const imageInput = document.getElementById("product-image-file") as HTMLInputElement | null;
+    if (imageInput) imageInput.value = "";
     setError("");
   }
 
@@ -1001,6 +1005,34 @@ export default function Admin() {
       return;
     }
 
+    setSaving(true);
+    let productImageUrl = form.imageUrl.trim();
+    if (productImageFile) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(productImageFile.type)) {
+        setError("La imagen debe ser JPG, PNG o WEBP.");
+        setSaving(false);
+        return;
+      }
+      if (productImageFile.size > 10 * 1024 * 1024) {
+        setError("La imagen no puede superar 10 MB.");
+        setSaving(false);
+        return;
+      }
+      try {
+        const upload = new FormData();
+        upload.append("file", productImageFile);
+        upload.append("upload_preset", "tienda_publicidad");
+        const cloud = await fetch("https://api.cloudinary.com/v1_1/dfme2fku/auto/upload", { method: "POST", body: upload });
+        const cloudData = await cloud.json() as { secure_url?: string; error?: { message?: string } };
+        if (!cloud.ok || !cloudData.secure_url) throw new Error(cloudData.error?.message || "Cloudinary no pudo subir la imagen.");
+        productImageUrl = cloudData.secure_url;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "No se pudo subir la imagen.");
+        setSaving(false);
+        return;
+      }
+    }
+
     const payload = {
       name: form.name.trim(),
       description: form.description,
@@ -1011,12 +1043,10 @@ export default function Admin() {
         : null,
       stock,
       minimumStock,
-      imageUrl: form.imageUrl.trim() || null,
+      imageUrl: productImageUrl || null,
       featured: form.featured,
       active: form.active
     };
-
-    setSaving(true);
 
     try {
       const editing = editingId !== null;
@@ -3825,7 +3855,17 @@ export default function Admin() {
                 </label>
 
                 <label style={labelStyle}>
-                  Dirección de la imagen del producto
+                  Buscar imagen del producto (JPG, PNG o WEBP; máximo 10 MB)
+                  <input
+                    id="product-image-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={event => setProductImageFile(event.target.files?.[0] ?? null)}
+                    style={inputStyle}
+                  />
+                </label>
+                <label style={labelStyle}>
+                  O pegar dirección de la imagen del producto
                   <input
                     type="url"
                     value={form.imageUrl}
