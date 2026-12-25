@@ -4,6 +4,7 @@ import {
   MapPin,
   User,
   CalendarDays,
+  Banknote,
   ShoppingBag
 } from "lucide-react";
 
@@ -91,7 +92,6 @@ export default function Checkout({
 
   const [formError, setFormError] = useState("");
   const [walletPin, setWalletPin] = useState("");
-  const [walletOrderNumber, setWalletOrderNumber] = useState("");
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"cash_on_delivery" | "rewards_wallet">("cash_on_delivery");
   const [walletMessage, setWalletMessage] = useState("");
@@ -164,10 +164,6 @@ export default function Checkout({
       setWalletMessage("Escribe primero un número de teléfono válido.");
       return;
     }
-    if (walletOrderNumber.trim().length < 5) {
-      setWalletMessage("Introduce un número de pedido anterior válido.");
-      return;
-    }
     if (!/^\d{6}$/.test(walletPin)) {
       setWalletMessage("El PIN debe tener exactamente 6 dígitos.");
       return;
@@ -180,7 +176,7 @@ export default function Checkout({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           phone,
-          orderNumber: walletOrderNumber.trim(),
+          customerName: `${firstName.trim()} ${lastName.trim()}`.trim() || "Cliente",
           pin: walletPin
         })
       });
@@ -188,14 +184,22 @@ export default function Checkout({
         success?: boolean;
         message?: string;
         error?: string;
+        whatsapp?: string;
+        requestId?: number;
       };
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || data.error || "No se pudo crear el PIN.");
+        throw new Error(data.message || data.error || "No se pudo enviar la solicitud.");
       }
 
-      setWalletMessage(data.message || "PIN creado correctamente. Ahora consulta tu billetera.");
-      setWalletOrderNumber("");
+      setWalletMessage(data.message || "Solicitud enviada. Espera la aprobación de la tienda.");
+      if (data.whatsapp) {
+        const adminPhone = data.whatsapp.replace(/\D/g, "");
+        const message = `Solicitud de creación de billetera #${data.requestId}\nCliente: ${firstName.trim()} ${lastName.trim()}\nTeléfono: ${phone}\nSolicito aprobación manual de mi billetera de recompensas.`;
+        window.location.href = `https://wa.me/${adminPhone}?text=${encodeURIComponent(message)}`;
+      } else {
+        setWalletMessage((data.message || "Solicitud enviada.") + " Configura el WhatsApp de la tienda en Administración > Configuración.");
+      }
     } catch (error) {
       setWalletMessage(
         error instanceof Error ? error.message : "Error creando el PIN."
@@ -535,16 +539,8 @@ export default function Checkout({
               ¿Todavía no tienes PIN? Crear mi PIN
             </summary>
             <p style={{ color: "#69766d", fontSize: "13px" }}>
-              Para verificar tu identidad, necesitas un número de pedido anterior asociado a este teléfono.
+              Envía una solicitud al administrador. La billetera se activará cuando la tienda la apruebe.
             </p>
-            <label style={labelStyle}>Número de pedido anterior</label>
-            <input
-              style={inputStyle}
-              value={walletOrderNumber}
-              onChange={(event) => setWalletOrderNumber(event.target.value)}
-              placeholder="Ejemplo: PED-12345"
-              maxLength={80}
-            />
             <button
               type="button"
               onClick={createWalletPin}
@@ -561,7 +557,7 @@ export default function Checkout({
                 cursor: walletLoading ? "wait" : "pointer"
               }}
             >
-              {walletLoading ? "Procesando..." : "Crear PIN"}
+              {walletLoading ? "Enviando..." : "Solicitar creación de billetera"}
             </button>
           </details>
 
