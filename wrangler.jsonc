@@ -15,11 +15,11 @@
       "database_id": "0c6935a3-558a-4b20-b10e-d08e5c7d2ae2"
     }
   ],
-  "preview": {
+  "previews": {
     "d1_databases": [
       {
         "binding": "DB",
-        "database_id": "7418a406-6fa2-4b20-a4f7-ed302f36ca70"
+        "database_id": "7418a406-6fa2-4b0e-a4f7-ed302f36ca70"
       }
     ]
   }
