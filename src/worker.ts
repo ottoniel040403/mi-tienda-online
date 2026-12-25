@@ -337,13 +337,37 @@ async function ensureAdminUsers(env: Env): Promise<void> {
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`).run();
+
+  // Migración segura: las cuentas creadas con el algoritmo anterior (210000)
+  // no pueden validarse en Workers. Marcamos su versión y las rehasheamos una
+  // sola vez usando ADMIN_PASSWORD y el límite compatible de 100000.
+  const columns = await env.DB.prepare("PRAGMA table_info(admin_users)").all<{name:string}>();
+  const hasIterations = (columns.results || []).some((column) => column.name === "password_iterations");
+  if (!hasIterations) {
+    await env.DB.prepare(
+      "ALTER TABLE admin_users ADD COLUMN password_iterations INTEGER NOT NULL DEFAULT 210000"
+    ).run();
+  }
+
   const username = (env.ADMIN_USERNAME || "Ottoniel04").trim();
-  const existing = await env.DB.prepare("SELECT id FROM admin_users WHERE username = ? COLLATE NOCASE").bind(username).first();
+  const existing = await env.DB.prepare(
+    "SELECT id, role, password_iterations FROM admin_users WHERE username = ? COLLATE NOCASE"
+  ).bind(username).first<{id:number;role:string;password_iterations:number}>();
+
   if (!existing && env.ADMIN_PASSWORD) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await hashAdminPassword(env.ADMIN_PASSWORD, salt);
-    await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active) VALUES(?,?,?,'owner',1)")
-      .bind(username, base64UrlEncode(salt), hash).run();
+    await env.DB.prepare(
+      "INSERT INTO admin_users(username,password_salt,password_hash,role,active,password_iterations) VALUES(?,?,?,'owner',1,100000)"
+    ).bind(username, base64UrlEncode(salt), hash).run();
+  } else if (existing && existing.role === "owner" &&
+             Number(existing.password_iterations || 210000) > 100000 &&
+             env.ADMIN_PASSWORD) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await hashAdminPassword(env.ADMIN_PASSWORD, salt);
+    await env.DB.prepare(
+      "UPDATE admin_users SET password_salt=?, password_hash=?, password_iterations=100000 WHERE id=?"
+    ).bind(base64UrlEncode(salt), hash, existing.id).run();
   }
 }
 
@@ -390,7 +414,7 @@ async function adminUsers(request: Request, env: Env): Promise<Response> {
       if (!body || !validText(body.username,3,40) || !validText(body.password,10,200) || !["orders","readonly"].includes(String(body.role))) return jsonError("Usuario, contraseña (mínimo 10 caracteres) o permiso no válido.");
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const hash = await hashAdminPassword(body.password as string,salt);
-      await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active) VALUES(?,?,?,?,1)")
+      await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active,password_iterations) VALUES(?,?,?,?,1,100000)")
         .bind((body.username as string).trim(),base64UrlEncode(salt),hash,body.role).run();
       return json({success:true,message:"Usuario creado."});
     }
