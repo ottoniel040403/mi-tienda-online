@@ -80,11 +80,10 @@ export default function ReservationConfirmation({
     "Quedo pendiente de la confirmación de mi pedido."
   );
 
-  const invoiceMessage = whatsappMessage.join("\n");
-  const whatsappUrl =
-    `https://wa.me/?text=${encodeURIComponent(invoiceMessage)}`;
-  const smsUrl =
-    `sms:56433122?body=${encodeURIComponent(invoiceMessage)}`;
+  const messageText = whatsappMessage.join("\n");
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(messageText)}`;
+  const smsUrl = `sms:56433122?body=${encodeURIComponent(messageText)}`;
+  const isPendingOffline = orderNumber.startsWith("PEND-");
 
   return (
     <main
@@ -123,7 +122,7 @@ export default function ReservationConfirmation({
               margin: "15px 0 8px"
             }}
           >
-            ¡Pedido registrado!
+            {isPendingOffline ? "Pedido guardado en este teléfono" : "¡Pedido registrado!"}
           </h1>
 
           <p
@@ -341,9 +340,22 @@ export default function ReservationConfirmation({
             color: "#765c27"
           }}
         >
-          Tu pedido está registrado y pendiente de confirmación
-          por parte de la tienda. La fecha de entrega es estimada.
+          {isPendingOffline
+            ? "Este pedido todavía no llegó a la tienda. Envía el SMS al 56433122 cuando tengas señal celular. La tienda deberá confirmarlo."
+            : "Tu pedido está registrado y pendiente de confirmación por parte de la tienda. La fecha de entrega es estimada."}
         </div>
+
+        <a
+          href={smsUrl}
+          style={{
+            display: "flex", justifyContent: "center", alignItems: "center",
+            width: "100%", boxSizing: "border-box", padding: "15px",
+            marginTop: "22px", borderRadius: "11px", background: "#1769aa",
+            color: "#fff", textDecoration: "none", fontWeight: 700
+          }}
+        >
+          Enviar pedido por SMS al 56433122
+        </a>
 
         <a
           href={whatsappUrl}
@@ -367,27 +379,6 @@ export default function ReservationConfirmation({
         >
           <MessageCircle size={20} />
           Compartir pedido por WhatsApp
-        </a>
-
-        <a
-          href={smsUrl}
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: "9px",
-            width: "100%",
-            boxSizing: "border-box",
-            padding: "15px",
-            marginTop: "10px",
-            borderRadius: "11px",
-            background: "#245c3b",
-            color: "#fff",
-            textDecoration: "none",
-            fontWeight: 700
-          }}
-        >
-          Enviar resumen por SMS
         </a>
 
         <button
