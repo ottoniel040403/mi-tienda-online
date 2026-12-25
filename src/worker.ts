@@ -1843,7 +1843,9 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
       name: "PBKDF2",
       hash: "SHA-256",
       salt: saltBuffer,
-      iterations: 120000
+      // Cloudflare Workers WebCrypto supports PBKDF2 up to 100,000 iterations.
+      // Keep this value identical for wallet registration and PIN verification.
+      iterations: 100000
     },
     material,
     256
