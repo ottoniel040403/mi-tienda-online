@@ -921,29 +921,6 @@ async function createOrder(
       products.push(product);
     }
 
-    const allocations = new Map<number, Array<{ lotId: number; quantity: number }>>();
-    for (const item of order.items) {
-      const product = products.find(p => p.id === item.productId)!;
-      const lotResult = await env.DB.prepare(`
-        SELECT id, product_id, available_quantity, expiration_date
-        FROM inventory_lots
-        WHERE product_id = ? AND available_quantity > 0 AND status = 'active'
-        ORDER BY CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
-          expiration_date ASC, id ASC
-      `).bind(product.id).all<LotRow>();
-      let remaining = item.quantity;
-      const productAllocations: Array<{ lotId: number; quantity: number }> = [];
-      for (const lot of lotResult.results ?? []) {
-        if (remaining <= 0) break;
-        const quantity = Math.min(remaining, lot.available_quantity);
-        productAllocations.push({ lotId: lot.id, quantity });
-        remaining -= quantity;
-      }
-      if (remaining > 0) {
-        return jsonError(`No hay lotes suficientes para ${product.name}. Contacta con la tienda.`, 409);
-      }
-      allocations.set(product.id, productAllocations);
-    }
 
     const subtotalCents = order.items.reduce((sum, item) => {
       const product = products.find(p => p.id === item.productId)!;
@@ -994,8 +971,8 @@ async function createOrder(
     const orderNumber = `PED-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
     const statements: D1PreparedStatement[] = [];
 
-    // El INSERT del pedido actúa como puerta atómica: comprueba saldo, stock y
-    // cada lote dentro de la misma transacción D1 antes de permitir los débitos.
+    // El INSERT del pedido actúa como puerta atómica: comprueba saldo y
+    // existencias del producto dentro de la misma transacción D1.
     let gateSql = `
       INSERT INTO orders (
         order_number, customer_name, customer_phone,
@@ -1026,18 +1003,8 @@ async function createOrder(
     for (const item of order.items) {
       gateSql += ` AND EXISTS (
         SELECT 1 FROM products WHERE id = ? AND active = 1 AND stock >= ?
-      ) AND (
-        SELECT COALESCE(SUM(available_quantity), 0) FROM inventory_lots
-        WHERE product_id = ? AND status = 'active'
-      ) >= ?`;
-      gateBindings.push(item.productId, item.quantity, item.productId, item.quantity);
-      for (const allocation of allocations.get(item.productId) ?? []) {
-        gateSql += ` AND EXISTS (
-          SELECT 1 FROM inventory_lots
-          WHERE id = ? AND product_id = ? AND status = 'active' AND available_quantity >= ?
-        )`;
-        gateBindings.push(allocation.lotId, item.productId, allocation.quantity);
-      }
+      )`;
+      gateBindings.push(item.productId, item.quantity);
     }
     statements.push(env.DB.prepare(gateSql).bind(...gateBindings));
 
@@ -1086,30 +1053,7 @@ async function createOrder(
         WHERE id = ? AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
       `).bind(item.quantity, item.quantity, movementNote, product.id, orderNumber));
 
-      for (const allocation of allocations.get(product.id) ?? []) {
-        statements.push(env.DB.prepare(`
-          UPDATE inventory_lots
-          SET available_quantity = available_quantity - ?,
-            status = CASE WHEN available_quantity - ? <= 0 THEN 'closed' ELSE 'active' END
-          WHERE id = ? AND product_id = ? AND status = 'active'
-            AND available_quantity >= ?
-            AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
-        `).bind(allocation.quantity, allocation.quantity, allocation.lotId,
-          product.id, allocation.quantity, orderNumber));
-        statements.push(env.DB.prepare(`
-          INSERT INTO inventory_movement_lots (movement_id, lot_id, quantity)
-          SELECT (
-            SELECT id FROM inventory_movements
-            WHERE product_id = ? AND movement_type = 'sale' AND note = ?
-            ORDER BY id DESC LIMIT 1
-          ), ?, ?
-          WHERE EXISTS (
-            SELECT 1 FROM inventory_movements
-            WHERE product_id = ? AND movement_type = 'sale' AND note = ?
-          )
-        `).bind(product.id, movementNote, allocation.lotId,
-          allocation.quantity, product.id, movementNote));
-      }
+
     }
 
     const results = await env.DB.batch(statements);
@@ -1123,7 +1067,7 @@ async function createOrder(
     `).bind(orderNumber).first<{ id: number }>();
     if (!savedOrder) {
       return jsonError(
-        "El saldo, el inventario o los lotes cambiaron antes de confirmar el pedido. No se realizó ningún cobro; revisa el carrito e inténtalo nuevamente.",
+        "El saldo o las existencias del producto cambiaron antes de confirmar el pedido. No se realizó ningún cobro; revisa el carrito e inténtalo nuevamente.",
         409
       );
     }
