@@ -26,12 +26,15 @@ type AdminSection =
   | "customers"
   | "wallets"
   | "reports"
-  | "settings";
+  | "settings"
+  | "users";
 
 interface SessionResponse {
   success: boolean;
   authenticated?: boolean;
   email?: string;
+  username?: string;
+  role?: "owner" | "orders" | "readonly";
   error?: string;
   message?: string;
 }
@@ -353,6 +356,12 @@ export default function Admin() {
   const [password, setPassword] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
   const [adminEmail, setAdminEmail] = useState("");
+  const [adminRole, setAdminRole] = useState<"owner"|"orders"|"readonly">("owner");
+  const [newAdminUsername,setNewAdminUsername]=useState("");
+  const [newAdminPassword,setNewAdminPassword]=useState("");
+  const [newAdminRole,setNewAdminRole]=useState<"orders"|"readonly">("orders");
+  const [adminUsers,setAdminUsers]=useState<Array<{id:number;username:string;role:string;active:number;created_at:string}>>([]);
+  const [savingAdminUser,setSavingAdminUser]=useState(false);
   const [loading, setLoading] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [error, setError] = useState("");
@@ -425,7 +434,9 @@ export default function Admin() {
 
         if (data.success && data.authenticated) {
           setAuthenticated(true);
-          setAdminEmail(data.email ?? "");
+          setAdminEmail(data.username ?? data.email ?? "");
+          setAdminRole(data.role ?? "owner");
+          if (data.role === "orders" || data.role === "readonly") setActiveSection("orders");
         }
       } catch {
         if (active) {
@@ -447,13 +458,10 @@ export default function Admin() {
 
  useEffect(() => {
     if (authenticated) {
-      void loadProducts();
-      void loadMovements();
       void loadOrders();
-      void loadSettings();
-      void loadWallets();
+      if (adminRole === "owner") { void loadProducts(); void loadMovements(); void loadSettings(); void loadWallets(); void loadAdminUsers(); }
     }
-  }, [authenticated]);
+  }, [authenticated, adminRole]);
 
   async function loadWallets() {
     setLoadingWallets(true);
@@ -768,6 +776,9 @@ export default function Admin() {
     }
   }
 
+  async function loadAdminUsers(){ try { const r=await fetch("/api/admin/users",{credentials:"same-origin"}); const d=await r.json(); if(r.ok&&d.success)setAdminUsers(d.users??[]); } catch { setError("No se pudieron cargar los usuarios."); } }
+  async function createAdminUser(event:FormEvent<HTMLFormElement>){ event.preventDefault(); setSavingAdminUser(true); setError(""); try { const r=await fetch("/api/admin/users",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:newAdminUsername,password:newAdminPassword,role:newAdminRole})}); const d=await r.json(); if(!r.ok||!d.success)throw new Error(d.error||"No se pudo crear el usuario."); setNotice("Usuario creado correctamente."); setNewAdminUsername("");setNewAdminPassword("");await loadAdminUsers(); }catch(e){setError(e instanceof Error?e.message:"Error creando usuario.");}finally{setSavingAdminUser(false);} }
+
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -780,7 +791,7 @@ export default function Admin() {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({ username: email, password })
       });
 
       const data: SessionResponse = await response.json();
@@ -791,7 +802,8 @@ export default function Admin() {
       }
 
       setAuthenticated(true);
-      setAdminEmail(email.trim().toLowerCase());
+      setAdminEmail(email.trim());
+      const sessionResponse = await fetch("/api/admin/session",{credentials:"same-origin"}); const sessionData:SessionResponse=await sessionResponse.json(); setAdminRole(sessionData.role ?? "owner"); if(sessionData.role==="orders"||sessionData.role==="readonly") setActiveSection("orders");
       setPassword("");
     } catch {
       setError("No se pudo conectar con el servidor.");
@@ -818,6 +830,7 @@ export default function Admin() {
 
       setAuthenticated(false);
       setAdminEmail("");
+      setAdminRole("owner");
       setEmail("");
       setPassword("");
       setProducts([]);
@@ -1401,7 +1414,8 @@ export default function Admin() {
       label: "Configuración",
       icon: Settings,
       soon: true
-    }
+    },
+    { id:"users" as const, label:"Gestionar usuarios", icon:Users }
   ];
 
   const sectionTitles: Record<AdminSection, string> = {
@@ -1414,10 +1428,12 @@ export default function Admin() {
     customers: "Clientes",
     wallets: "Billeteras de recompensas",
     reports: "Reportes",
-    settings: "Configuración"
+    settings: "Configuración",
+    users: "Gestionar usuarios"
   };
 
   function selectSection(section: AdminSection) {
+    if (adminRole !== "owner" && section !== "orders") return;
     setActiveSection(section);
     setSidebarOpen(false);
     setError("");
@@ -1483,17 +1499,17 @@ export default function Admin() {
             color: "#6b7280",
             marginBottom: "26px"
           }}>
-            Acceso exclusivo para el administrador de la tienda.
+            Acceso privado para el personal autorizado de la tienda.
           </p>
 
           <form onSubmit={handleLogin}>
             <label style={labelStyle}>
-              Correo electrónico
+              Nombre de usuario
               <input
-                type="email"
+                type="text"
                 value={email}
                 onChange={event => setEmail(event.target.value)}
-                placeholder="Correo del administrador"
+                placeholder="Usuario"
                 autoComplete="username"
                 required
                 style={inputStyle}
@@ -2004,7 +2020,7 @@ export default function Admin() {
         </p>
 
         <nav className="admin-nav">
-          {navigation.map(item => {
+          {(adminRole === "owner" ? navigation : navigation.filter(item => item.id === "orders")).map(item => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
 
@@ -2045,7 +2061,7 @@ export default function Admin() {
             margin: "0 0 12px",
             overflowWrap: "anywhere"
           }}>
-            {adminEmail}
+            {adminEmail} · {adminRole === "owner" ? "Administrador" : adminRole === "orders" ? "Pedidos" : "Solo lectura"}
           </p>
 
           <button
@@ -2170,7 +2186,23 @@ export default function Admin() {
       </section>
     )}
 
-    {activeSection === "overview" && (
+    {activeSection === "users" && adminRole === "owner" && (
+      <section style={{display:"grid",gap:18}}>
+        <section style={cardStyle}><h2 className="admin-section-heading">Agregar usuario</h2><p className="admin-muted">Crea accesos para empleados. La contraseña debe tener al menos 10 caracteres.</p>
+          <form onSubmit={createAdminUser} style={{display:"grid",gap:12,maxWidth:520}}>
+            <label style={labelStyle}>Nombre de usuario<input required minLength={3} maxLength={40} style={inputStyle} value={newAdminUsername} onChange={e=>setNewAdminUsername(e.target.value)} /></label>
+            <label style={labelStyle}>Contraseña<input required minLength={10} type="password" style={inputStyle} value={newAdminPassword} onChange={e=>setNewAdminPassword(e.target.value)} /></label>
+            <label style={labelStyle}>Permisos<select style={inputStyle} value={newAdminRole} onChange={e=>setNewAdminRole(e.target.value as "orders"|"readonly")}><option value="orders">Pedidos: ver, actualizar y agregar pedidos offline</option><option value="readonly">Solo lectura: consultar pedidos</option></select></label>
+            <button type="submit" style={primaryButton} disabled={savingAdminUser}>{savingAdminUser?"Creando...":"Crear usuario"}</button>
+          </form>
+        </section>
+        <section style={cardStyle}><div className="admin-action-row"><h2 className="admin-section-heading">Usuarios autorizados</h2><button type="button" className="admin-secondary-button" onClick={loadAdminUsers}>Actualizar</button></div>
+          {adminUsers.map(user=><div key={user.id} style={{padding:"12px 0",borderTop:"1px solid #e5e7eb",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><div><strong>{user.username}</strong><div className="admin-muted">{user.role==="owner"?"Administrador principal":user.role==="orders"?"Pedidos":"Solo lectura"} · {user.active?"Activo":"Desactivado"}</div></div>{user.role!=="owner"&&<button type="button" className={user.active?"admin-danger-button":"admin-secondary-button"} onClick={async()=>{const r=await fetch(`/api/admin/users/${user.id}`,{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({active:!user.active})});const d=await r.json();if(!r.ok||!d.success){setError(d.error||"No se pudo cambiar el usuario.");return;}setNotice(d.message||"Usuario actualizado.");await loadAdminUsers();}}>{user.active?"Desactivar":"Activar"}</button>}</div>)}
+        </section>
+      </section>
+    )}
+
+    {activeSection === "overview" && adminRole === "owner" && (
           <>
             <section style={cardStyle}>
               <div className="admin-action-row">
@@ -2325,7 +2357,7 @@ export default function Admin() {
             </section>
           </>
         )}
-        {activeSection === "offlineOrders" && (
+        {activeSection === "offlineOrders" && adminRole !== "readonly" && (
           <section style={cardStyle}>
             <h2 className="admin-section-heading">Agregar pedidos offline</h2>
             <p className="admin-muted">Copia aquí los datos recibidos por SMS. El pedido se registrará en el servidor y se comprobarán los precios y las existencias actuales.</p>
