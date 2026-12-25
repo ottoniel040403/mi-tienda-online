@@ -90,6 +90,7 @@ export default function Checkout({
     useState("WhatsApp");
 
   const [formError, setFormError] = useState("");
+  const [currentStep, setCurrentStep] = useState(1);
   const [walletPin, setWalletPin] = useState("");
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"cash_on_delivery" | "rewards_wallet">("cash_on_delivery");
@@ -360,6 +361,96 @@ export default function Checkout({
           </div>
         )}
 
+        <div style={{ marginBottom: "22px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "10px" }}>
+            {["Compra", "Tus datos", "Dirección", "Pago"].map((label, index) => {
+              const number = index + 1;
+              const active = currentStep === number;
+              const complete = currentStep > number;
+              return (
+                <div key={label} style={{ flex: 1, textAlign: "center", minWidth: 0 }}>
+                  <div style={{ width: "30px", height: "30px", margin: "0 auto 6px", borderRadius: "50%", display: "grid", placeItems: "center", background: active || complete ? "#16834d" : "#edf1ed", color: active || complete ? "#fff" : "#69766d", fontWeight: 700, fontSize: "13px" }}>
+                    {complete ? "✓" : number}
+                  </div>
+                  <span style={{ fontSize: "12px", fontWeight: active ? 700 : 500, color: active ? "#16834d" : "#69766d", whiteSpace: "nowrap" }}>{label}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ height: "5px", background: "#edf1ed", borderRadius: "99px", overflow: "hidden" }}>
+            <div style={{ width: `${currentStep * 25}%`, height: "100%", background: "#16834d", borderRadius: "99px", transition: "width .2s ease" }} />
+          </div>
+        </div>
+
+        {currentStep === 1 && (
+          <>
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e5ebe6",
+            borderRadius: "14px",
+            padding: "20px",
+            marginBottom: "20px"
+          }}
+        >
+          <h3 style={{ marginTop: 0 }}>
+            <ShoppingBag
+              size={19}
+              style={{ verticalAlign: "middle" }}
+            />{" "}
+            Resumen de tu pedido
+          </h3>
+
+          {items.map((item) => (
+            <div
+              key={item.id}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "12px",
+                padding: "9px 0",
+                borderBottom: "1px solid #edf0ed"
+              }}
+            >
+              <span>
+                {item.name} × {item.quantity}
+              </span>
+
+              <strong>
+                ${(item.price * item.quantity).toFixed(2)}
+              </strong>
+            </div>
+          ))}
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              marginTop: "18px",
+              fontSize: "19px"
+            }}
+          >
+            <strong>Subtotal</strong>
+            <strong>${subtotal.toFixed(2)}</strong>
+          </div>
+
+          <p style={{ color: "#69766d", fontSize: "13px" }}>
+            El costo de entrega, si corresponde, se confirmará
+            antes de finalizar el pedido. Para pagar con recompensas,
+            el saldo debe cubrir también ese costo. El servidor verificará
+            el total definitivo antes de descontar cualquier saldo.
+          </p>
+
+        </div>
+
+            <div style={{ marginTop: "18px", padding: "14px", background: "#f7fbf8", borderRadius: "10px", color: "#526257", fontSize: "13px" }}>
+              Revisa los productos y las cantidades antes de continuar.
+            </div>
+          </>
+        )}
+
+        {currentStep === 2 && (
+          <>
         <div
           style={{
             background: "#fff",
@@ -445,6 +536,140 @@ export default function Checkout({
           </div>
         </div>
 
+          </>
+        )}
+
+        {currentStep === 3 && (
+          <>
+        <div
+          style={{
+            background: "#fff",
+            border: "1px solid #e5ebe6",
+            borderRadius: "14px",
+            padding: "20px",
+            marginBottom: "20px"
+          }}
+        >
+          <h3 style={{ marginTop: 0 }}>
+            <MapPin size={19} style={{ verticalAlign: "middle" }} />{" "}
+            Dirección de entrega
+          </h3>
+
+          <div style={{ display: "grid", gap: "16px" }}>
+            <div>
+              <label style={labelStyle}>Dirección completa *</label>
+              <input
+                style={inputStyle}
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+                placeholder="Calle, número, edificio o casa"
+                required
+                maxLength={500}
+                autoComplete="street-address"
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>
+                Municipio o localidad *
+              </label>
+              <input
+                style={inputStyle}
+                value={municipality}
+                onChange={(event) =>
+                  setMunicipality(event.target.value)
+                }
+                placeholder="Indica tu municipio"
+                required
+                maxLength={150}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Puntos de referencia</label>
+              <textarea
+                style={{
+                  ...inputStyle,
+                  minHeight: "75px",
+                  resize: "vertical"
+                }}
+                value={references}
+                onChange={(event) => setReferences(event.target.value)}
+                placeholder="Ejemplo: casa frente al parque..."
+                maxLength={1000}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>
+                Instrucciones para el repartidor
+              </label>
+              <textarea
+                style={{
+                  ...inputStyle,
+                  minHeight: "75px",
+                  resize: "vertical"
+                }}
+                value={instructions}
+                onChange={(event) =>
+                  setInstructions(event.target.value)
+                }
+                placeholder="Indicaciones adicionales..."
+                maxLength={1000}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            background: "#f2f8f3",
+            border: "1px solid #dcebdd",
+            borderRadius: "14px",
+            padding: "20px",
+            marginBottom: "20px"
+          }}
+        >
+          <h3 style={{ marginTop: 0 }}>
+            <CalendarDays
+              size={19}
+              style={{ verticalAlign: "middle" }}
+            />{" "}
+            Información de entrega
+          </h3>
+
+          <p style={{ marginBottom: "8px" }}>
+            Fecha estimada:
+          </p>
+
+          <strong
+            style={{
+              fontSize: "18px",
+              color: "#16834d",
+              textTransform: "capitalize"
+            }}
+          >
+            {formatDeliveryDate(deliveryDate)}
+          </strong>
+
+          <p style={{ color: "#69766d", fontSize: "13px" }}>
+            Los pedidos realizados antes de las 4:00 p. m.
+            tienen entrega estimada para el mismo día.
+            Después de esa hora, para el día siguiente.
+            Los domingos se trasladan al lunes.
+          </p>
+
+          <p style={{ color: "#69766d", fontSize: "13px" }}>
+            La fecha es provisional y podrá ser confirmada o
+            modificada por la tienda.
+          </p>
+        </div>
+
+          </>
+        )}
+
+        {currentStep === 4 && (
+          <>
         <div
           style={{
             background: "#f7fbf8",
@@ -571,189 +796,8 @@ export default function Checkout({
           </p>
         </div>
 
-        <div
-          style={{
-            background: "#fff",
-            border: "1px solid #e5ebe6",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>
-            <MapPin size={19} style={{ verticalAlign: "middle" }} />{" "}
-            Dirección de entrega
-          </h3>
-
-          <div style={{ display: "grid", gap: "16px" }}>
-            <div>
-              <label style={labelStyle}>Dirección completa *</label>
-              <input
-                style={inputStyle}
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                placeholder="Calle, número, edificio o casa"
-                required
-                maxLength={500}
-                autoComplete="street-address"
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>
-                Municipio o localidad *
-              </label>
-              <input
-                style={inputStyle}
-                value={municipality}
-                onChange={(event) =>
-                  setMunicipality(event.target.value)
-                }
-                placeholder="Indica tu municipio"
-                required
-                maxLength={150}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>Puntos de referencia</label>
-              <textarea
-                style={{
-                  ...inputStyle,
-                  minHeight: "75px",
-                  resize: "vertical"
-                }}
-                value={references}
-                onChange={(event) => setReferences(event.target.value)}
-                placeholder="Ejemplo: casa frente al parque..."
-                maxLength={1000}
-              />
-            </div>
-
-            <div>
-              <label style={labelStyle}>
-                Instrucciones para el repartidor
-              </label>
-              <textarea
-                style={{
-                  ...inputStyle,
-                  minHeight: "75px",
-                  resize: "vertical"
-                }}
-                value={instructions}
-                onChange={(event) =>
-                  setInstructions(event.target.value)
-                }
-                placeholder="Indicaciones adicionales..."
-                maxLength={1000}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            background: "#f2f8f3",
-            border: "1px solid #dcebdd",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>
-            <CalendarDays
-              size={19}
-              style={{ verticalAlign: "middle" }}
-            />{" "}
-            Información de entrega
-          </h3>
-
-          <p style={{ marginBottom: "8px" }}>
-            Fecha estimada:
-          </p>
-
-          <strong
-            style={{
-              fontSize: "18px",
-              color: "#16834d",
-              textTransform: "capitalize"
-            }}
-          >
-            {formatDeliveryDate(deliveryDate)}
-          </strong>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            Los pedidos realizados antes de las 4:00 p. m.
-            tienen entrega estimada para el mismo día.
-            Después de esa hora, para el día siguiente.
-            Los domingos se trasladan al lunes.
-          </p>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            La fecha es provisional y podrá ser confirmada o
-            modificada por la tienda.
-          </p>
-        </div>
-
-        <div
-          style={{
-            background: "#fff",
-            border: "1px solid #e5ebe6",
-            borderRadius: "14px",
-            padding: "20px",
-            marginBottom: "20px"
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>
-            <ShoppingBag
-              size={19}
-              style={{ verticalAlign: "middle" }}
-            />{" "}
-            Resumen de tu pedido
-          </h3>
-
-          {items.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                gap: "12px",
-                padding: "9px 0",
-                borderBottom: "1px solid #edf0ed"
-              }}
-            >
-              <span>
-                {item.name} × {item.quantity}
-              </span>
-
-              <strong>
-                ${(item.price * item.quantity).toFixed(2)}
-              </strong>
-            </div>
-          ))}
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              marginTop: "18px",
-              fontSize: "19px"
-            }}
-          >
-            <strong>Subtotal</strong>
-            <strong>${subtotal.toFixed(2)}</strong>
-          </div>
-
-          <p style={{ color: "#69766d", fontSize: "13px" }}>
-            El costo de entrega, si corresponde, se confirmará
-            antes de finalizar el pedido. Para pagar con recompensas,
-            el saldo debe cubrir también ese costo. El servidor verificará
-            el total definitivo antes de descontar cualquier saldo.
-          </p>
-
-          <div style={{ marginTop: "18px" }}>
-            <h3 style={{ marginBottom: "10px" }}>Método de pago</h3>
+          <div style={{ background: "#fff", border: "1px solid #e5ebe6", borderRadius: "14px", padding: "20px", marginBottom: "20px" }}>
+            <h3 style={{ marginTop: 0 }}>Método de pago</h3>
             <label style={{ display: "flex", gap: "10px", alignItems: "flex-start", padding: "13px", border: "1px solid #dce4dd", borderRadius: "10px", marginBottom: "9px", cursor: "pointer" }}>
               <input type="radio" name="paymentMethod" checked={paymentMethod === "cash_on_delivery"} onChange={() => setPaymentMethod("cash_on_delivery")} />
               <span><strong>Efectivo al recibir</strong><br /><small style={{ color: "#69766d" }}>Pagarás el total cuando recibas el pedido.</small></span>
@@ -770,36 +814,37 @@ export default function Checkout({
               </div>
             )}
           </div>
+          </>
+        )}
+
+        <div style={{ display: "flex", gap: "12px", marginTop: "18px" }}>
+          {currentStep > 1 && (
+            <button type="button" onClick={() => { setFormError(""); setCurrentStep(currentStep - 1); }} style={{ flex: 1, padding: "15px", border: "1px solid #cfdacf", borderRadius: "11px", background: "#fff", color: "#35463a", fontWeight: 700, cursor: "pointer" }}>
+              Atrás
+            </button>
+          )}
+          {currentStep < 4 ? (
+            <button type="button" onClick={() => {
+              setFormError("");
+              if (currentStep === 2 && (!firstName.trim() || !lastName.trim() || !phone.trim() || phone.replace(/\D/g, "").length < 7)) {
+                setFormError("Completa tu nombre, apellidos y un teléfono válido para continuar."); return;
+              }
+              if (currentStep === 3 && (!address.trim() || !municipality.trim())) {
+                setFormError("Completa la dirección y el municipio para continuar."); return;
+              }
+              setCurrentStep(currentStep + 1);
+            }} style={{ flex: 2, padding: "15px", border: 0, borderRadius: "11px", background: "#16834d", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+              Continuar
+            </button>
+          ) : (
+            <button type="submit" disabled={items.length === 0} style={{ flex: 2, padding: "16px", border: 0, borderRadius: "11px", background: items.length > 0 ? "#16834d" : "#9ba99f", color: "#fff", fontSize: "16px", fontWeight: 700, cursor: items.length > 0 ? "pointer" : "not-allowed" }}>
+              Confirmar y registrar mi pedido
+            </button>
+          )}
         </div>
 
-        <button
-          type="submit"
-          disabled={items.length === 0}
-          style={{
-            width: "100%",
-            padding: "16px",
-            border: 0,
-            borderRadius: "11px",
-            background: items.length > 0 ? "#16834d" : "#9ba99f",
-            color: "#fff",
-            fontSize: "16px",
-            fontWeight: 700,
-            cursor: items.length > 0 ? "pointer" : "not-allowed"
-          }}
-        >
-          Confirmar y registrar mi reserva
-        </button>
-
-        <p
-          style={{
-            textAlign: "center",
-            color: "#7b867e",
-            fontSize: "12px",
-            marginTop: "14px"
-          }}
-        >
-          Tus datos se utilizarán para gestionar la entrega
-          de tu pedido.
+        <p style={{ textAlign: "center", color: "#7b867e", fontSize: "12px", marginTop: "14px" }}>
+          Tus datos se utilizarán para gestionar la entrega de tu pedido.
         </p>
       </form>
     </section>
