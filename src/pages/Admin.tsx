@@ -13,6 +13,7 @@ import {
   LogOut,
   RefreshCw,
   Plus,
+  Image as ImageIcon,
   ChevronRight
 } from "lucide-react";
 
@@ -27,7 +28,8 @@ type AdminSection =
   | "wallets"
   | "reports"
   | "settings"
-  | "users";
+  | "users"
+  | "ads";
 
 interface SessionResponse {
   success: boolean;
@@ -99,6 +101,11 @@ interface MutationResponse {
 
 interface CategoryForm {
   name: string;
+}
+
+interface HomepageAd {
+  id: number; title: string | null; description: string | null; media_url: string;
+  media_type: "image" | "video"; link_url: string | null; sort_order: number; active: number;
 }
 
 type MovementType =
@@ -362,6 +369,14 @@ export default function Admin() {
   const [newAdminRole,setNewAdminRole]=useState<"orders"|"readonly">("orders");
   const [adminUsers,setAdminUsers]=useState<Array<{id:number;username:string;role:string;active:number;created_at:string}>>([]);
   const [savingAdminUser,setSavingAdminUser]=useState(false);
+  const [ads, setAds] = useState<HomepageAd[]>([]);
+  const [loadingAds, setLoadingAds] = useState(false);
+  const [savingAd, setSavingAd] = useState(false);
+  const [adTitle, setAdTitle] = useState("");
+  const [adDescription, setAdDescription] = useState("");
+  const [adLink, setAdLink] = useState("");
+  const [adOrder, setAdOrder] = useState("0");
+  const [adFile, setAdFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [error, setError] = useState("");
@@ -460,9 +475,61 @@ export default function Admin() {
  useEffect(() => {
     if (authenticated) {
       void loadOrders();
-      if (adminRole === "owner") { void loadProducts(); void loadMovements(); void loadSettings(); void loadWallets(); void loadAdminUsers(); }
+      if (adminRole === "owner") { void loadProducts(); void loadMovements(); void loadSettings(); void loadWallets(); void loadAdminUsers(); void loadAds(); }
     }
   }, [authenticated, adminRole]);
+
+  async function loadAds() {
+    setLoadingAds(true);
+    try {
+      const response = await fetch("/api/admin/ads", { credentials: "same-origin" });
+      const data = await response.json() as { success: boolean; ads?: HomepageAd[]; error?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "No se pudo cargar la publicidad.");
+      setAds(data.ads ?? []);
+    } catch (err) { setError(err instanceof Error ? err.message : "Error cargando publicidad."); }
+    finally { setLoadingAds(false); }
+  }
+
+  async function saveAd(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!adFile) { setError("Selecciona una imagen o un video."); return; }
+    const isImage = adFile.type.startsWith("image/");
+    const isVideo = adFile.type.startsWith("video/");
+    const allowed = ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm"];
+    if (!allowed.includes(adFile.type)) { setError("Formato no permitido. Usa JPG, PNG, WEBP, MP4 o WEBM."); return; }
+    const maxBytes = isVideo ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (adFile.size > maxBytes) { setError(isVideo ? "El video no puede superar 100 MB." : "La imagen no puede superar 10 MB."); return; }
+    setSavingAd(true); setError(""); setNotice("");
+    try {
+      const upload = new FormData(); upload.append("file", adFile); upload.append("upload_preset", "tienda_publicidad");
+      const cloud = await fetch("https://api.cloudinary.com/v1_1/dfme2fku/auto/upload", { method: "POST", body: upload });
+      const cloudData = await cloud.json() as { secure_url?: string; error?: { message?: string } };
+      if (!cloud.ok || !cloudData.secure_url) throw new Error(cloudData.error?.message || "Cloudinary no pudo subir el archivo.");
+      const response = await fetch("/api/admin/ads", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: adTitle, description: adDescription, mediaUrl: cloudData.secure_url, mediaType: isImage ? "image" : "video", linkUrl: adLink, sortOrder: Number(adOrder), active: true }) });
+      const data = await response.json() as { success: boolean; error?: string; message?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "No se pudo guardar el anuncio en la tienda.");
+      setAdTitle(""); setAdDescription(""); setAdLink(""); setAdOrder("0"); setAdFile(null);
+      const fileInput = document.getElementById("homepage-ad-file") as HTMLInputElement | null; if (fileInput) fileInput.value = "";
+      setNotice("Publicidad subida y guardada correctamente."); await loadAds();
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudo subir la publicidad."); }
+    finally { setSavingAd(false); }
+  }
+
+  async function updateAd(ad: HomepageAd, changes: Partial<HomepageAd>) {
+    const next = { ...ad, ...changes };
+    const response = await fetch(`/api/admin/ads/${ad.id}`, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: next.title, description: next.description, mediaUrl: next.media_url, mediaType: next.media_type, linkUrl: next.link_url, sortOrder: next.sort_order, active: Boolean(next.active) }) });
+    const data = await response.json() as { success: boolean; error?: string };
+    if (!response.ok || !data.success) { setError(data.error || "No se pudo actualizar el anuncio."); return; }
+    setNotice("Anuncio actualizado."); await loadAds();
+  }
+
+  async function deleteAd(ad: HomepageAd) {
+    if (!window.confirm("¿Eliminar este anuncio de la página de inicio?")) return;
+    const response = await fetch(`/api/admin/ads/${ad.id}`, { method: "DELETE", credentials: "same-origin" });
+    const data = await response.json() as { success: boolean; error?: string };
+    if (!response.ok || !data.success) { setError(data.error || "No se pudo eliminar el anuncio."); return; }
+    setNotice("Anuncio eliminado de la tienda. El archivo seguirá en Cloudinary."); await loadAds();
+  }
 
   async function loadWallets() {
     setLoadingWallets(true);
@@ -1416,6 +1483,7 @@ export default function Admin() {
       icon: Settings,
       soon: true
     },
+    { id:"ads" as const, label:"Publicidad de inicio", icon:ImageIcon },
     { id:"users" as const, label:"Gestionar usuarios", icon:Users }
   ];
 
@@ -1430,7 +1498,8 @@ export default function Admin() {
     wallets: "Billeteras de recompensas",
     reports: "Reportes",
     settings: "Configuración",
-    users: "Gestionar usuarios"
+    users: "Gestionar usuarios",
+    ads: "Publicidad de inicio"
   };
 
   function selectSection(section: AdminSection) {
@@ -2199,6 +2268,30 @@ export default function Admin() {
         </section>
         <section style={cardStyle}><div className="admin-action-row"><h2 className="admin-section-heading">Usuarios autorizados</h2><button type="button" className="admin-secondary-button" onClick={loadAdminUsers}>Actualizar</button></div>
           {adminUsers.map(user=><div key={user.id} style={{padding:"12px 0",borderTop:"1px solid #e5e7eb",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><div><strong>{user.username}</strong><div className="admin-muted">{user.role==="owner"?"Administrador principal":user.role==="orders"?"Pedidos":"Solo lectura"} · {user.active?"Activo":"Desactivado"}</div></div>{user.role!=="owner"&&<button type="button" className={user.active?"admin-danger-button":"admin-secondary-button"} onClick={async()=>{const r=await fetch(`/api/admin/users/${user.id}`,{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({active:!user.active})});const d: any=await r.json();if(!r.ok||!d.success){setError(d.error||"No se pudo cambiar el usuario.");return;}setNotice(d.message||"Usuario actualizado.");await loadAdminUsers();}}>{user.active?"Desactivar":"Activar"}</button>}</div>)}
+        </section>
+      </section>
+    )}
+
+    {activeSection === "ads" && adminRole === "owner" && (
+      <section style={{ display: "grid", gap: 18 }}>
+        <section style={cardStyle}>
+          <h2 className="admin-section-heading">Agregar publicidad</h2>
+          <p className="admin-muted">Sube imágenes JPG, PNG o WEBP (máximo 10 MB) y videos MP4 o WEBM (máximo 100 MB). La carga se realiza directamente en Cloudinary.</p>
+          <form onSubmit={saveAd} style={{ display: "grid", gap: 12, maxWidth: 680 }}>
+            <label style={labelStyle}>Archivo de imagen o video<input id="homepage-ad-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" required onChange={e => setAdFile(e.target.files?.[0] ?? null)} style={inputStyle} /></label>
+            <label style={labelStyle}>Título (opcional)<input value={adTitle} onChange={e => setAdTitle(e.target.value)} maxLength={180} style={inputStyle} /></label>
+            <label style={labelStyle}>Descripción (opcional)<textarea value={adDescription} onChange={e => setAdDescription(e.target.value)} maxLength={1000} rows={3} style={inputStyle} /></label>
+            <label style={labelStyle}>Enlace al pulsar (opcional)<input value={adLink} onChange={e => setAdLink(e.target.value)} placeholder="https://... o /#categorias" style={inputStyle} /></label>
+            <label style={labelStyle}>Orden de aparición<input type="number" min="0" max="100000" value={adOrder} onChange={e => setAdOrder(e.target.value)} style={inputStyle} /></label>
+            <button type="submit" disabled={savingAd || !adFile} style={{ ...primaryButton, opacity: savingAd ? .7 : 1 }}>{savingAd ? "Subiendo publicidad..." : "Subir y publicar"}</button>
+          </form>
+        </section>
+        <section style={cardStyle}>
+          <div className="admin-action-row"><h2 className="admin-section-heading">Publicidad existente</h2><button type="button" className="admin-secondary-button" onClick={loadAds}>Actualizar</button></div>
+          {loadingAds ? <p className="admin-muted">Cargando anuncios...</p> : ads.length === 0 ? <p className="admin-muted">Todavía no hay anuncios.</p> : ads.map(ad => <article key={ad.id} style={{ display: "grid", gridTemplateColumns: "minmax(100px,160px) 1fr", gap: 14, padding: "14px 0", borderTop: "1px solid #e5e7eb" }}>
+            {ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} style={{ width: "100%", maxHeight: 110, objectFit: "cover", borderRadius: 9 }} /> : <video src={ad.media_url} controls style={{ width: "100%", maxHeight: 110, borderRadius: 9 }} />}
+            <div><strong>{ad.title || "Anuncio sin título"}</strong><p className="admin-muted">{ad.description || "Sin descripción"} · Orden {ad.sort_order} · {ad.active ? "Activo" : "Inactivo"}</p><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" className="admin-secondary-button" onClick={() => updateAd(ad, { active: ad.active ? 0 : 1 })}>{ad.active ? "Desactivar" : "Activar"}</button><button type="button" className="admin-danger-button" onClick={() => deleteAd(ad)}>Eliminar</button></div></div>
+          </article>)}
         </section>
       </section>
     )}
