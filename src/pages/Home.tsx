@@ -181,6 +181,24 @@ export default function Home() {
                     padding: "14px",
                     color: "#166534",
                     textDecoration: "none",
+                    fontWeight: 700,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <span style={{ fontSize: "19px" }}>👤</span>
+                  Mi cuenta
+                </a>
+
+               <a
+                  href="#recompensas"
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#166534",
+                    textDecoration: "none",
                     fontWeight: 600,
                     borderRadius: "8px"
                   }}
