@@ -74,13 +74,6 @@ interface OrderRequest {
   items: OrderItemInput[];
 }
 
-interface LotRow {
-  id: number;
-  product_id: number;
-  available_quantity: number;
-  expiration_date: string | null;
-}
-
 interface MovementInput {
   productId: number;
   movementType: MovementType;
