@@ -75,7 +75,7 @@ export default function ReservationConfirmation({
     "",
     `Subtotal: ${formatPrice(reservation.subtotal)}`,
     `Entrega estimada: ${formatDate(reservation.deliveryDate)}`,
-    "Forma de pago: Efectivo al recibir",
+    `Forma de pago: ${reservation.paymentMethod}` ,
     "",
     "Quedo pendiente de la confirmación de mi pedido."
   );
@@ -306,10 +306,14 @@ export default function ReservationConfirmation({
             marginTop: "22px"
           }}
         >
-          <Banknote size={27} color="#16834d" />
+          {reservation.paymentMethod === "Saldo de recompensas" ? (
+            <CheckCircle2 size={27} color="#16834d" />
+          ) : (
+            <Banknote size={27} color="#16834d" />
+          )}
 
           <div>
-            <strong>Efectivo al recibir</strong>
+            <strong>{reservation.paymentMethod}</strong>
             <p
               style={{
                 margin: "4px 0 0",
@@ -317,7 +321,9 @@ export default function ReservationConfirmation({
                 color: "#69766d"
               }}
             >
-              No necesitas realizar ningún pago por Internet.
+              {reservation.paymentMethod === "Saldo de recompensas"
+                ? "El pedido se paga completo con tu saldo de recompensas."
+                : "No necesitas realizar ningún pago por Internet; pagarás al recibir el pedido."}
             </p>
           </div>
         </div>
