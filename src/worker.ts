@@ -1090,7 +1090,7 @@ async function createOrder(
         statements.push(env.DB.prepare(`
           UPDATE inventory_lots
           SET available_quantity = available_quantity - ?,
-            status = CASE WHEN available_quantity - ? <= 0 THEN 'depleted' ELSE 'active' END
+            status = CASE WHEN available_quantity - ? <= 0 THEN 'closed' ELSE 'active' END
           WHERE id = ? AND product_id = ? AND status = 'active'
             AND available_quantity >= ?
             AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
@@ -1477,7 +1477,7 @@ async function registerInventoryMovement(
           SET available_quantity = available_quantity - ?,
               status = CASE
                 WHEN available_quantity - ? <= 0
-                THEN 'depleted'
+                THEN 'closed'
                 ELSE 'active'
               END
           WHERE id = ? AND product_id = ?
