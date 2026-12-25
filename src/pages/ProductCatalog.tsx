@@ -75,8 +75,6 @@ interface OrderApiResponse {
 const formatPrice = (price: number) =>
   `$${price.toFixed(2)}`;
 
-const PRODUCT_CACHE_KEY = "tienda-online-products-v1";
-
 function getProductEmoji(category: string): string {
   const emojis: Record<string, string> = {
     "Alimentos": "🍚",
@@ -122,8 +120,6 @@ export default function ProductCatalog({
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [isOnline, setIsOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
-  const [usingCachedProducts, setUsingCachedProducts] = useState(false);
 
   const [cart, setCart] = useState<CheckoutItem[]>([]);
   const [localSelectedCategory, setLocalSelectedCategory] =
@@ -141,121 +137,61 @@ export default function ProductCatalog({
   const [orderNumber, setOrderNumber] = useState("");
 
   async function loadProducts() {
+    const cacheKey = "tienda_catalog_products_v1";
     try {
-      setLoading((current) => products.length === 0 ? true : current);
       setLoadError("");
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached) as Product[];
+        if (Array.isArray(parsed) && parsed.length) {
+          setProducts(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // Ignore an invalid local cache and try the server.
+    }
 
+    if (!navigator.onLine) {
+      setLoading(false);
+      if (products.length === 0) {
+        setLoadError("Sin conexión. Abre la tienda con Internet al menos una vez para guardar el catálogo.");
+      }
+      return;
+    }
+
+    try {
+      setLoading(products.length === 0);
       const response = await fetch("/api/products", {
         method: "GET",
-        headers: {
-          Accept: "application/json"
-        }
+        headers: { Accept: "application/json" }
       });
-
-      let data: unknown;
-
-      try {
-        data = await response.json();
-      } catch {
-        throw new Error(
-          "El servidor no devolvió una respuesta JSON válida."
-        );
-      }
-
+      const data: unknown = await response.json();
       if (!response.ok) {
         const errorData = data as ApiResponse;
-
-        throw new Error(
-          errorData.error ||
-          errorData.message ||
-          `Error del servidor: ${response.status}`
-        );
+        throw new Error(errorData.error || errorData.message || `Error del servidor: ${response.status}`);
       }
-
       let apiProducts: ApiProduct[];
-
-      // El servidor puede devolver directamente una lista:
-      // [{ id: 1, name: "Arroz", ... }]
       if (Array.isArray(data)) {
         apiProducts = data as ApiProduct[];
       } else {
-        // También aceptamos la respuesta en formato:
-        // { success: true, products: [...] }
         const objectData = data as ApiResponse;
-
-        if (objectData.success === false) {
-          throw new Error(
-            objectData.error ||
-            objectData.message ||
-            "El servidor indicó que no se pudieron cargar los productos."
-          );
-        }
-
-        if (Array.isArray(objectData.products)) {
-          apiProducts = objectData.products;
-        } else {
-          throw new Error(
-            "El servidor no devolvió una lista de productos válida."
-          );
-        }
+        if (objectData.success === false) throw new Error(objectData.error || objectData.message || "No se pudieron cargar los productos.");
+        if (!Array.isArray(objectData.products)) throw new Error("El servidor no devolvió una lista válida.");
+        apiProducts = objectData.products;
       }
-
       const normalized = apiProducts.map(normalizeProduct);
       setProducts(normalized);
-      setUsingCachedProducts(false);
-      try {
-        localStorage.setItem(PRODUCT_CACHE_KEY, JSON.stringify(normalized));
-      } catch (cacheError) {
-        console.warn("No se pudo guardar el catálogo para uso sin conexión.", cacheError);
-      }
+      localStorage.setItem(cacheKey, JSON.stringify(normalized));
     } catch (error) {
-      let cachedProducts: Product[] = [];
-      try {
-        const cached = localStorage.getItem(PRODUCT_CACHE_KEY);
-        if (cached) cachedProducts = JSON.parse(cached) as Product[];
-      } catch (cacheError) {
-        console.warn("No se pudo leer el catálogo guardado.", cacheError);
-      }
-      if (cachedProducts.length > 0) {
-        setProducts(cachedProducts);
-        setUsingCachedProducts(true);
-        setLoadError("");
-      } else {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "No se pudieron cargar los productos."
-        );
-      }
+      if (products.length === 0) setLoadError(error instanceof Error ? error.message : "No se pudieron cargar los productos.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    try {
-      const cached = localStorage.getItem(PRODUCT_CACHE_KEY);
-      if (cached) {
-        const parsed = JSON.parse(cached) as Product[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setProducts(parsed);
-          setUsingCachedProducts(true);
-          setLoading(false);
-        }
-      }
-    } catch (error) {
-      console.warn("No se pudo recuperar el catálogo guardado.", error);
-    }
     void loadProducts();
-
-    const handleOnline = () => { setIsOnline(true); void loadProducts(); };
-    const handleOffline = () => setIsOnline(false);
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
   }, []);
 
   const search = searchValue ?? localSearch;
@@ -391,6 +327,35 @@ export default function ProductCatalog({
       return;
     }
 
+    // Offline orders are accepted locally only for cash on delivery.
+    // The SMS is the transport to the store; the server has not confirmed this order.
+    if (!navigator.onLine) {
+      if (data.paymentMethod !== "Efectivo al recibir") {
+        setCheckoutError("El pago con recompensas necesita conexión. Selecciona efectivo al recibir.");
+        return;
+      }
+      const localId = `PEND-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+      const pending = {
+        localOrderNumber: localId,
+        status: "pending_sms",
+        createdAt: new Date().toISOString(),
+        reservation: { ...data, items: [...cart] }
+      };
+      try {
+        const key = "tienda_pending_orders_v1";
+        const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
+        localStorage.setItem(key, JSON.stringify([...existing, pending]));
+      } catch {
+        setCheckoutError("No se pudo guardar el pedido en este teléfono. Libera espacio e inténtalo otra vez.");
+        return;
+      }
+      setOrderNumber(localId);
+      setReservation({ ...data, items: [...cart] });
+      setShowCheckout(false);
+      setShowCart(false);
+      return;
+    }
+
     try {
       setSubmittingOrder(true);
       setCheckoutError("");
@@ -463,11 +428,23 @@ export default function ProductCatalog({
       setShowCheckout(false);
       setShowCart(false);
     } catch (error) {
-      setCheckoutError(
-        error instanceof Error
-          ? error.message
-          : "Ocurrió un error al registrar tu pedido."
-      );
+      if (!navigator.onLine && data.paymentMethod === "Efectivo al recibir") {
+        const localId = `PEND-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+        const pending = { localOrderNumber: localId, status: "pending_sms", createdAt: new Date().toISOString(), reservation: { ...data, items: [...cart] } };
+        try {
+          const key = "tienda_pending_orders_v1";
+          const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
+          localStorage.setItem(key, JSON.stringify([...existing, pending]));
+          setOrderNumber(localId);
+          setReservation({ ...data, items: [...cart] });
+          setShowCheckout(false);
+          setShowCart(false);
+        } catch {
+          setCheckoutError("Se perdió la conexión y no se pudo guardar el pedido en este teléfono.");
+        }
+      } else {
+        setCheckoutError(error instanceof Error ? error.message : "Ocurrió un error al registrar tu pedido.");
+      }
     } finally {
       setSubmittingOrder(false);
     }
@@ -565,17 +542,6 @@ export default function ProductCatalog({
         fontFamily: "Arial, sans-serif"
       }}
     >
-      {!isOnline && (
-        <div role="status" style={{ margin: "12px 0", padding: "12px 14px", borderRadius: "10px", background: "#fff4dc", color: "#76520b", fontSize: "14px" }}>
-          Estás sin conexión. {usingCachedProducts ? "Mostrando el último catálogo guardado en este dispositivo." : "No hay un catálogo guardado en este dispositivo."}
-        </div>
-      )}
-      {isOnline && usingCachedProducts && (
-        <div role="status" style={{ margin: "12px 0", padding: "10px 14px", borderRadius: "10px", background: "#eef7ef", color: "#245c3b", fontSize: "13px" }}>
-          Catálogo guardado disponible; comprobando actualizaciones…
-        </div>
-      )}
-
       <header
         style={{
           display: "flex",
