@@ -527,9 +527,6 @@ export default function Checkout({
                 }
               >
                 <option value="WhatsApp">WhatsApp</option>
-                <option value="Llamada telefónica">
-                  Llamada telefónica
-                </option>
                 <option value="Cualquiera">Cualquiera</option>
               </select>
             </div>
