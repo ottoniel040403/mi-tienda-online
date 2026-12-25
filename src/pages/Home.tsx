@@ -51,6 +51,36 @@ export default function Home() {
   const [walletLoading, setWalletLoading] = useState(false);
   const [walletError, setWalletError] = useState("");
 
+  function traducirEstadoPedido(estado: string): string {
+    const normalizado = estado.trim().toLowerCase();
+    const traducciones: Record<string, string> = {
+      pending: "Pendiente",
+      processing: "En preparación",
+      preparing: "En preparación",
+      confirmed: "Confirmado",
+      accepted: "Aceptado",
+      ready: "Listo para entregar",
+      shipped: "En camino",
+      out_for_delivery: "En camino",
+      delivered: "Entregado",
+      completed: "Completado",
+      cancelled: "Cancelado",
+      canceled: "Cancelado",
+      rejected: "Rechazado"
+    };
+    return traducciones[normalizado] || estado;
+  }
+
+  function fechaPedidoEnEspanol(fecha: string): string {
+    const date = new Date(fecha);
+    if (Number.isNaN(date.getTime())) return fecha;
+    return date.toLocaleString("es-ES", {
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: false
+    });
+  }
+
   async function checkCustomerWallet() {
     setWalletLoading(true);
     setWalletError("");
@@ -256,8 +286,8 @@ export default function Home() {
                 </div>
                 <div style={{padding:"16px",border:"1px solid #e2e8f0",borderRadius:"12px"}}><h3 style={{margin:"0 0 12px"}}>Mis pedidos</h3>
                   {customerOrders.length===0?<p style={{color:"#64748b",margin:0}}>No encontramos pedidos asociados a este móvil.</p>:customerOrders.map((order,index)=><article key={`${order.order_number}-${index}`} style={{padding:"12px 0",borderTop:"1px solid #e2e8f0"}}>
-                    <div style={{display:"flex",justifyContent:"space-between",gap:"10px",flexWrap:"wrap"}}><strong>{order.order_number}</strong><span style={{color:"#166534",fontWeight:600}}>{order.status}</span></div>
-                    <small style={{color:"#64748b"}}>{order.created_at}</small><p style={{margin:"7px 0"}}>{order.items.map(item=>`${item.product_name} × ${item.quantity}`).join(", ")}</p>
+                    <div style={{display:"flex",justifyContent:"space-between",gap:"10px",flexWrap:"wrap"}}><strong>{order.order_number}</strong><span style={{color:"#166534",fontWeight:600}}>{traducirEstadoPedido(order.status)}</span></div>
+                    <small style={{color:"#64748b"}}>{fechaPedidoEnEspanol(order.created_at)}</small><p style={{margin:"7px 0"}}>{order.items.map(item=>`${item.product_name} × ${item.quantity}`).join(", ")}</p>
                     <strong>Total: {(order.total_cents/100).toFixed(2)} CUP</strong><p style={{margin:"5px 0 0",fontSize:"13px",color:"#64748b"}}>{order.delivery_address}{order.locality?`, ${order.locality}`:""}</p>
                   </article>)}
                 </div>
