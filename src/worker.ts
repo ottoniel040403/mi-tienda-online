@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_EMAIL: string;
+  ADMIN_USERNAME?: string;
   ADMIN_PASSWORD: string;
   ADMIN_SESSION_SECRET: string;
 }
@@ -17,6 +18,8 @@ type OrderStatus =
 
 interface AdminSession {
   email: string;
+  username?: string;
+  role?: "owner" | "orders" | "readonly";
   exp: number;
 }
 
@@ -231,10 +234,12 @@ async function signSession(
 
 async function createSession(
   email: string,
-  secret: string
+  secret: string,
+  username = email,
+  role: "owner" | "orders" | "readonly" = "owner"
 ): Promise<string> {
   const session: AdminSession = {
-    email,
+    email, username, role,
     exp: Date.now() + 7 * 24 * 60 * 60 * 1000
   };
 
@@ -322,41 +327,83 @@ function expiredSessionCookie(): string {
   ].join("; ");
 }
 
-async function adminLogin(
-  request: Request,
-  env: Env
-): Promise<Response> {
+async function ensureAdminUsers(env: Env): Promise<void> {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('owner','orders','readonly')),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`).run();
+  const username = (env.ADMIN_USERNAME || "Ottoniel04").trim();
+  const existing = await env.DB.prepare("SELECT id FROM admin_users WHERE username = ? COLLATE NOCASE").bind(username).first();
+  if (!existing && env.ADMIN_PASSWORD) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const hash = await hashAdminPassword(env.ADMIN_PASSWORD, salt);
+    await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active) VALUES(?,?,?,'owner',1)")
+      .bind(username, base64UrlEncode(salt), hash).run();
+  }
+}
+
+async function hashAdminPassword(password: string, salt: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"}, key, 256);
+  return base64UrlEncode(new Uint8Array(bits));
+}
+
+async function adminLogin(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
+  const username = typeof body?.username === "string" ? body.username.trim() : (typeof body?.email === "string" ? body.email.trim() : "");
+  const password = typeof body?.password === "string" ? body.password : "";
+  if (!username || !password) return jsonError("Introduce el usuario y la contraseña.");
+  if (!env.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32) return jsonError("Falta configurar ADMIN_SESSION_SECRET (mínimo 32 caracteres).",500);
+  try {
+    await ensureAdminUsers(env);
+    const user = await env.DB.prepare("SELECT id,username,password_salt,password_hash,role,active FROM admin_users WHERE username = ? COLLATE NOCASE")
+      .bind(username).first<{id:number;username:string;password_salt:string;password_hash:string;role:"owner"|"orders"|"readonly";active:number}>();
+    if (!user || !user.active) return jsonError("Usuario o contraseña incorrectos.",401);
+    const actual = await hashAdminPassword(password, base64UrlDecode(user.password_salt));
+    if (actual !== user.password_hash) return jsonError("Usuario o contraseña incorrectos.",401);
+    const token = await createSession(user.username, env.ADMIN_SESSION_SECRET, user.username, user.role);
+    return json({success:true,message:"Sesión iniciada correctamente."},200,{"Set-Cookie":sessionCookie(token)});
+  } catch (error) {
+    console.error("Error de acceso administrador:",error);
+    return jsonError("No se pudo validar el usuario.",500);
+  }
+}
 
-  if (
-    !body ||
-    typeof body.email !== "string" ||
-    typeof body.password !== "string"
-  ) return jsonError("Introduce el correo y la contraseña.");
-
-  if (
-    !env.ADMIN_EMAIL ||
-    !env.ADMIN_PASSWORD ||
-    !env.ADMIN_SESSION_SECRET ||
-    env.ADMIN_SESSION_SECRET.length < 32
-  ) return jsonError("La configuración del administrador está incompleta.", 500);
-
-  if (
-    body.email.trim().toLowerCase() !==
-      env.ADMIN_EMAIL.trim().toLowerCase() ||
-    body.password !== env.ADMIN_PASSWORD
-  ) return jsonError("Correo o contraseña incorrectos.", 401);
-
-  const token = await createSession(
-    env.ADMIN_EMAIL,
-    env.ADMIN_SESSION_SECRET
-  );
-
-  return json(
-    { success: true, message: "Sesión iniciada correctamente." },
-    200,
-    { "Set-Cookie": sessionCookie(token) }
-  );
+async function adminUsers(request: Request, env: Env): Promise<Response> {
+  try {
+    await ensureAdminUsers(env);
+    if (request.method === "GET") {
+      const result = await env.DB.prepare("SELECT id,username,role,active,created_at FROM admin_users ORDER BY id").all();
+      return json({success:true,users:result.results ?? []});
+    }
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      if (!body || !validText(body.username,3,40) || !validText(body.password,10,200) || !["orders","readonly"].includes(String(body.role))) return jsonError("Usuario, contraseña (mínimo 10 caracteres) o permiso no válido.");
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const hash = await hashAdminPassword(body.password as string,salt);
+      await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active) VALUES(?,?,?,?,1)")
+        .bind((body.username as string).trim(),base64UrlEncode(salt),hash,body.role).run();
+      return json({success:true,message:"Usuario creado."});
+    }
+    const match = new URL(request.url).pathname.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (request.method === "PATCH" && match) {
+      const body = await readJson(request);
+      if (typeof body?.active !== "boolean") return jsonError("Estado de usuario no válido.");
+      const target = await env.DB.prepare("SELECT role FROM admin_users WHERE id=?").bind(Number(match[1])).first<{role:string}>();
+      if (!target || target.role === "owner") return jsonError("No se puede modificar el administrador principal.",403);
+      await env.DB.prepare("UPDATE admin_users SET active=? WHERE id=?").bind(body.active ? 1 : 0,Number(match[1])).run();
+      return json({success:true,message:body.active?"Usuario activado.":"Usuario desactivado."});
+    }
+    return jsonError("Método no permitido.",405);
+  } catch (error) {
+    const message = String(error);
+    return jsonError(message.includes("UNIQUE") ? "Ese usuario ya existe." : "No se pudo gestionar los usuarios.",500);
+  }
 }
 
 function adminLogout(): Response {
@@ -1964,10 +2011,7 @@ async function handleRequest(
 
   if (path === "/api/admin/session" && method === "GET") {
     const session = await getAdminSession(request, env);
-    return json({
-      success: true,
-      authenticated: Boolean(session)
-    });
+    return json({ success:true, authenticated:Boolean(session), username:session?.username ?? session?.email ?? "", role:session?.role ?? "owner" });
   }
 
   // Productos públicos
@@ -2012,8 +2056,14 @@ async function handleRequest(
 
   // A partir de aquí se exige sesión de administrador
   const adminSession = await getAdminSession(request, env);
-  if (path.startsWith("/api/admin/") && !adminSession) {
-    return jsonError("Debes iniciar sesión como administrador.", 401);
+  if (path.startsWith("/api/admin/") && !adminSession) return jsonError("Debes iniciar sesión como administrador.",401);
+  if ((path === "/api/admin/users" || /^\/api\/admin\/users\/\d+$/.test(path)) && adminSession?.role === "owner") return adminUsers(request,env);
+  if (path.startsWith("/api/admin/") && adminSession?.role !== "owner") {
+    const orderRead = (path === "/api/admin/orders" || path === "/api/admin/products") && method === "GET";
+    const orderWrite = (path === "/api/admin/orders/status" && method === "PATCH") || (/^\/api\/admin\/orders\/\d+\/status$/.test(path) && method === "PATCH");
+    const offlineCreate = path === "/api/admin/orders/offline" && method === "POST";
+    const allowed = adminSession?.role === "orders" ? (orderRead || orderWrite || offlineCreate) : orderRead;
+    if (!allowed) return jsonError("Tu cuenta no tiene permiso para esta sección.",403);
   }
 
   // Importación manual de pedidos recibidos por SMS (solo administrador).
