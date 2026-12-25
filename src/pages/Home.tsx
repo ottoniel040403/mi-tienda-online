@@ -28,7 +28,7 @@ export default function Home() {
   const [adIndex, setAdIndex] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/ads").then(r => r.json()).then((data: { success?: boolean; ads?: HomepageAd[] }) => {
+    fetch("/api/ads").then(r => r.json() as Promise<{ success?: boolean; ads?: HomepageAd[] }>).then((data) => {
       if (!cancelled && data.success) setHomepageAds(data.ads ?? []);
     }).catch(() => { /* La portada original permanece como alternativa. */ });
     return () => { cancelled = true; };
