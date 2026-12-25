@@ -1849,10 +1849,6 @@ function validCustomerPin(value: unknown): value is string {
   return typeof value === "string" && /^\d{6}$/.test(value);
 }
 
-async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
-  const material = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]
-  );
 
 async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
   const material = await crypto.subtle.importKey(
@@ -1863,7 +1859,6 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
     ["deriveBits"]
   );
 
-  // Convertir salt a un ArrayBuffer compatible con Web Crypto.
   const saltBuffer = new ArrayBuffer(salt.byteLength);
   new Uint8Array(saltBuffer).set(salt);
 
@@ -1881,19 +1876,36 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
   return base64UrlEncode(new Uint8Array(bits));
 }
 
+async function setupCustomerPin(request: Request, env: Env): Promise<Response> {
+  try {
+    const body = await readJson(request);
+
+    if (
+      !body ||
+      typeof body.phone !== "string" ||
+      typeof body.orderNumber !== "string" ||
+      !validCustomerPin(body.pin)
+    ) {
       return jsonError("Introduce tu móvil, un número de pedido anterior y un PIN de 6 dígitos.");
     }
 
     const phone = normalizeCustomerPhone(body.phone);
     const orderNumber = body.orderNumber.trim();
+
     if (phone.length < 7 || orderNumber.length < 5) {
       return jsonError("Los datos introducidos no son válidos.");
     }
 
     await ensureWalletTables(env);
+
     const order = await env.DB.prepare(`
-      SELECT customer_phone, customer_name FROM orders WHERE order_number = ?
-    `).bind(orderNumber).first<{customer_phone:string; customer_name:string}>();
+      SELECT customer_phone, customer_name
+      FROM orders
+      WHERE order_number = ?
+    `).bind(orderNumber).first<{
+      customer_phone: string;
+      customer_name: string;
+    }>();
 
     if (!order || normalizeCustomerPhone(order.customer_phone) !== phone) {
       return jsonError("No se pudo verificar ese móvil con el pedido.", 403);
@@ -1904,11 +1916,15 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
     const pinHash = await hashCustomerPin(body.pin, salt);
 
     await env.DB.prepare(`
-      INSERT INTO customer_wallets (customer_phone, customer_name, pin_salt, pin_hash)
+      INSERT INTO customer_wallets
+        (customer_phone, customer_name, pin_salt, pin_hash)
       VALUES (?, ?, ?, ?)
       ON CONFLICT(customer_phone) DO UPDATE SET
-        customer_name = CASE WHEN excluded.customer_name != ''
-          THEN excluded.customer_name ELSE customer_wallets.customer_name END,
+        customer_name = CASE
+          WHEN excluded.customer_name != ''
+          THEN excluded.customer_name
+          ELSE customer_wallets.customer_name
+        END,
         pin_salt = excluded.pin_salt,
         pin_hash = excluded.pin_hash,
         pin_failed_attempts = 0,
@@ -1916,12 +1932,17 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
         updated_at = CURRENT_TIMESTAMP
     `).bind(phone, order.customer_name, saltText, pinHash).run();
 
-    return json({success:true, message:"PIN creado correctamente. Ya puedes entrar con tu móvil y PIN."});
+    return json({
+      success: true,
+      message: "PIN creado correctamente. Ya puedes entrar con tu móvil y PIN."
+    });
+
   } catch (error) {
     console.error("Error configurando PIN de billetera:", error);
     return jsonError("No se pudo crear el PIN.", 500);
   }
 }
+
 
 async function getCustomerWallet(request: Request, env: Env): Promise<Response> {
   try {
