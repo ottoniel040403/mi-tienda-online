@@ -4015,6 +4015,18 @@ export default function Admin() {
                     <div><strong>Teléfono:</strong> {wallet.customer_phone}</div>
                     <div><strong>Saldo:</strong> {(wallet.balance_cents/100).toFixed(2)} CUP</div>
                     <small className="admin-muted">Registrada: {new Date(wallet.created_at).toLocaleString("es-ES")}</small>
+                    <div style={{display:"flex",justifyContent:"flex-end",marginTop:"8px"}}>
+                      <button
+                        type="button"
+                        className={wallet.is_blocked ? "admin-secondary-button" : "admin-danger-button"}
+                        disabled={savingWalletId === wallet.id}
+                        onClick={() => toggleWalletBlock(wallet)}
+                      >
+                        {savingWalletId === wallet.id
+                          ? "Procesando..."
+                          : wallet.is_blocked ? "Desbloquear cuenta" : "Bloquear cuenta"}
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
