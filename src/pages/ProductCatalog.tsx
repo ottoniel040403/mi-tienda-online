@@ -1,1040 +1,534 @@
 import { useEffect, useState } from "react";
 import {
   ShoppingCart,
-  Plus,
-  Minus,
-  Trash2,
-  ArrowLeft,
-  ShoppingBag
+  Search,
+  Menu,
+  Truck,
+  ShieldCheck,
+  Percent,
+  X,
+  Settings
 } from "lucide-react";
 
-import Checkout, {
-  type CustomerReservation,
-  type CheckoutItem
-} from "./Checkout";
+import ProductCatalog from "./ProductCatalog";
 
-import ReservationConfirmation from "./ReservationConfirmation";
+const categories = [
+  "Todos",
+  "Alimentos",
+  "Bebidas",
+  "Aseo personal",
+  "Productos de limpieza",
+  "Productos para el hogar",
+  "Otros productos"
+];
 
-interface Product {
-  id: number;
-  name: string;
-  description: string;
-  price: number;
-  category: string;
-  stock: number;
-  imageUrl: string | null;
-  featured: boolean;
-  emoji: string;
-}
+interface HomepageAd { id: number; title: string | null; description: string | null; media_url: string; media_type: "image" | "video"; link_url: string | null; sort_order: number; active: number; }
 
-interface ProductCatalogProps {
-  searchValue?: string;
-  onSearchValueChange?: (value: string) => void;
-  selectedCategoryValue?: string;
-  onSelectedCategoryChange?: (value: string) => void;
-}
-
-interface ApiProduct {
-  id: number;
-  name: string;
-  description?: string | null;
-  price?: number;
-  price_cents?: number;
-  category?: string | null;
-  stock?: number;
-  available_stock?: number;
-  imageUrl?: string | null;
-  image_url?: string | null;
-  featured?: boolean | number;
-}
-
-interface ApiResponse {
-  success?: boolean;
-  total?: number;
-  products?: ApiProduct[];
-  message?: string;
-  error?: string;
-}
-
-interface OrderApiResponse {
-  success?: boolean;
-  message?: string;
-  error?: string;
-  orderNumber?: string;
-  order_number?: string;
-  orderId?: number | string;
-  order_id?: number | string;
-  id?: number | string;
-  order?: {
-    orderNumber?: string;
-    order_number?: string;
-    id?: number | string;
-  };
-}
-
-const formatPrice = (price: number) =>
-  `$${price.toFixed(2)}`;
-
-function getProductEmoji(category: string): string {
-  const emojis: Record<string, string> = {
-    "Alimentos": "🍚",
-    "Bebidas": "🥤",
-    "Aseo personal": "🧼",
-    "Productos de limpieza": "🫧",
-    "Productos para el hogar": "🏠",
-    "Otros productos": "📦"
-  };
-
-  return emojis[category] ?? "🛍️";
-}
-
-function normalizeProduct(product: ApiProduct): Product {
-  const price =
-    typeof product.price === "number"
-      ? product.price
-      : (product.price_cents ?? 0) / 100;
-
-  const category = product.category ?? "Otros productos";
-
-  return {
-    id: Number(product.id),
-    name: product.name,
-    description: product.description ?? "",
-    price,
-    category,
-    stock: Number(
-      product.stock ?? product.available_stock ?? 0
-    ),
-    imageUrl: product.imageUrl ?? product.image_url ?? null,
-    featured: Boolean(product.featured),
-    emoji: getProductEmoji(category)
-  };
-}
-
-export default function ProductCatalog({
-  searchValue,
-  onSearchValueChange,
-  selectedCategoryValue,
-  onSelectedCategoryChange
-}: ProductCatalogProps) {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-
-  const [cart, setCart] = useState<CheckoutItem[]>([]);
-  const [localSelectedCategory, setLocalSelectedCategory] =
-    useState("Todos");
-  const [localSearch, setLocalSearch] = useState("");
-
-  const [showCart, setShowCart] = useState(false);
-  const [showCheckout, setShowCheckout] = useState(false);
-
-  const [reservation, setReservation] =
-    useState<CustomerReservation | null>(null);
-
-  const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [checkoutError, setCheckoutError] = useState("");
-  const [orderNumber, setOrderNumber] = useState("");
-
-  async function loadProducts() {
-    const cacheKey = "tienda_catalog_products_v1";
-    try {
-      setLoadError("");
-      const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        const parsed = JSON.parse(cached) as Product[];
-        if (Array.isArray(parsed) && parsed.length) {
-          setProducts(parsed);
-          setLoading(false);
-        }
-      }
-    } catch {
-      // Ignore an invalid local cache and try the server.
-    }
-
-    if (!navigator.onLine) {
-      setLoading(false);
-      if (products.length === 0) {
-        setLoadError("Sin conexión. Abre la tienda con Internet al menos una vez para guardar el catálogo.");
-      }
-      return;
-    }
-
-    try {
-      setLoading(products.length === 0);
-      const response = await fetch("/api/products", {
-        method: "GET",
-        headers: { Accept: "application/json" }
-      });
-      const data: unknown = await response.json();
-      if (!response.ok) {
-        const errorData = data as ApiResponse;
-        throw new Error(errorData.error || errorData.message || `Error del servidor: ${response.status}`);
-      }
-      let apiProducts: ApiProduct[];
-      if (Array.isArray(data)) {
-        apiProducts = data as ApiProduct[];
-      } else {
-        const objectData = data as ApiResponse;
-        if (objectData.success === false) throw new Error(objectData.error || objectData.message || "No se pudieron cargar los productos.");
-        if (!Array.isArray(objectData.products)) throw new Error("El servidor no devolvió una lista válida.");
-        apiProducts = objectData.products;
-      }
-      const normalized = apiProducts.map(normalizeProduct);
-      setProducts(normalized);
-      localStorage.setItem(cacheKey, JSON.stringify(normalized));
-    } catch (error) {
-      if (products.length === 0) setLoadError(error instanceof Error ? error.message : "No se pudieron cargar los productos.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
+export default function Home() {
+  const [homepageAds, setHomepageAds] = useState<HomepageAd[]>([]);
+  const [adIndex, setAdIndex] = useState(0);
   useEffect(() => {
-    void loadProducts();
+    let cancelled = false;
+    fetch("/api/ads", { cache: "no-store", headers: { Accept: "application/json" } }).then(r => r.json() as Promise<{ success?: boolean; ads?: HomepageAd[] }>).then((data) => {
+      if (!cancelled && data.success) setHomepageAds(data.ads ?? []);
+    }).catch(() => { /* La portada original permanece como alternativa. */ });
+    return () => { cancelled = true; };
   }, []);
+ const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] =
+    useState("Todos");
+  const [menuOpen, setMenuOpen] = useState(false);
 
-  const search = searchValue ?? localSearch;
+  const [walletPhone, setWalletPhone] = useState("");
+  const [walletPin, setWalletPin] = useState("");
+  const [walletData, setWalletData] = useState<{
+    customerName: string;
+    balanceCents: number;
+    phone: string;
+  } | null>(null);
+  const [customerOrders, setCustomerOrders] = useState<{
+    order_number: string; status: string; created_at: string; total_cents: number;
+    payment_method: string; delivery_address: string; locality: string;
+    items: { product_name: string; quantity: number; unit_price_cents: number }[];
+  }[]>([]);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [walletTransactions, setWalletTransactions] = useState<
+    {
+      transaction_type: string;
+      amount_cents: number;
+      description: string;
+      created_at: string;
+    }[]
+  >([]);
+  const [walletLoading, setWalletLoading] = useState(false);
+  const [walletError, setWalletError] = useState("");
 
-  const selectedCategory =
-    selectedCategoryValue ?? localSelectedCategory;
-
-  const isSearchControlled = searchValue !== undefined;
-  const isCategoryControlled =
-    selectedCategoryValue !== undefined;
-
-  function handleSearchChange(value: string) {
-    if (isSearchControlled) {
-      onSearchValueChange?.(value);
-    } else {
-      setLocalSearch(value);
-    }
+  function traducirEstadoPedido(estado: string): string {
+    const normalizado = estado.trim().toLowerCase();
+    const traducciones: Record<string, string> = {
+      pending: "Pendiente",
+      processing: "En preparación",
+      preparing: "En preparación",
+      confirmed: "Confirmado",
+      accepted: "Aceptado",
+      ready: "Listo para entregar",
+      shipped: "En camino",
+      out_for_delivery: "En camino",
+      delivered: "Entregado",
+      completed: "Completado",
+      cancelled: "Cancelado",
+      canceled: "Cancelado",
+      rejected: "Rechazado"
+    };
+    return traducciones[normalizado] || estado;
   }
 
-  function handleCategoryChange(value: string) {
-    if (isCategoryControlled) {
-      onSelectedCategoryChange?.(value);
-    } else {
-      setLocalSelectedCategory(value);
-    }
+  function fechaPedidoEnEspanol(fecha: string): string {
+    const date = new Date(fecha);
+    if (Number.isNaN(date.getTime())) return fecha;
+    return date.toLocaleString("es-ES", {
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: false
+    });
   }
 
-  const filteredProducts = products.filter((product) => {
-    const matchesCategory =
-      selectedCategory === "Todos" ||
-      product.category === selectedCategory;
-
-    const normalizedSearch = search.trim().toLowerCase();
-
-    const matchesSearch =
-      product.name.toLowerCase().includes(normalizedSearch) ||
-      product.description.toLowerCase().includes(normalizedSearch);
-
-    return matchesCategory && matchesSearch;
-  });
-
-  const cartCount = cart.reduce(
-    (total, item) => total + item.quantity,
-    0
-  );
-
-  const cartTotal = cart.reduce(
-    (total, item) => total + item.price * item.quantity,
-    0
-  );
-
-  function addToCart(product: Product) {
-    if (product.stock <= 0) {
-      alert("Este producto no tiene existencias disponibles.");
-      return;
-    }
-
-    const existingItem = cart.find(
-      (item) => item.id === product.id
-    );
-
-    if (existingItem) {
-      if (existingItem.quantity >= product.stock) {
-        alert("No hay más unidades disponibles de este producto.");
-        return;
-      }
-
-      setCart((current) =>
-        current.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        )
-      );
-
-      return;
-    }
-
-    setCart((current) => [
-      ...current,
-      {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        quantity: 1
-      }
-    ]);
-  }
-
-  function increaseQuantity(id: number) {
-    const product = products.find((item) => item.id === id);
-    const cartItem = cart.find((item) => item.id === id);
-
-    if (!product || !cartItem) return;
-
-    if (cartItem.quantity >= product.stock) {
-      alert("Has alcanzado las unidades disponibles.");
-      return;
-    }
-
-    setCart((current) =>
-      current.map((item) =>
-        item.id === id
-          ? { ...item, quantity: item.quantity + 1 }
-          : item
-      )
-    );
-  }
-
-  function decreaseQuantity(id: number) {
-    setCart((current) =>
-      current
-        .map((item) =>
-          item.id === id
-            ? { ...item, quantity: item.quantity - 1 }
-            : item
-        )
-        .filter((item) => item.quantity > 0)
-    );
-  }
-
-  function removeFromCart(id: number) {
-    setCart((current) =>
-      current.filter((item) => item.id !== id)
-    );
-  }
-
-  async function handleReserve(data: CustomerReservation) {
-    if (submittingOrder) return;
-
-    if (cart.length === 0) {
-      setCheckoutError("Tu carrito está vacío.");
-      return;
-    }
-
-    // Offline orders are accepted locally only for cash on delivery.
-    // The SMS is the transport to the store; the server has not confirmed this order.
-    if (!navigator.onLine) {
-      if (data.paymentMethod !== "Efectivo al recibir") {
-        setCheckoutError("El pago con recompensas necesita conexión. Selecciona efectivo al recibir.");
-        return;
-      }
-      const localId = `PEND-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-      const pending = {
-        localOrderNumber: localId,
-        status: "pending_sms",
-        createdAt: new Date().toISOString(),
-        reservation: { ...data, items: [...cart] }
-      };
-      try {
-        const key = "tienda_pending_orders_v1";
-        const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
-        localStorage.setItem(key, JSON.stringify([...existing, pending]));
-      } catch {
-        setCheckoutError("No se pudo guardar el pedido en este teléfono. Libera espacio e inténtalo otra vez.");
-        return;
-      }
-      setOrderNumber(localId);
-      setReservation({ ...data, items: [...cart] });
-      setShowCheckout(false);
-      setShowCart(false);
-      return;
-    }
+  async function checkCustomerWallet() {
+    setWalletLoading(true);
+    setWalletError("");
+    setWalletData(null);
+    setWalletTransactions([]);
+    setCustomerOrders([]);
 
     try {
-      setSubmittingOrder(true);
-      setCheckoutError("");
-
-      const orderPayload = {
-        customerName: `${data.firstName} ${data.lastName}`.trim(),
-        phone: data.phone,
-        address: data.address,
-        locality: data.municipality,
-        references: data.references || "",
-        instructions: data.instructions || "",
-        contactPreference: data.contactPreference || "",
-        deliveryDate: data.deliveryDate || "",
-        items: cart.map((item) => ({
-          productId: item.id,
-          quantity: item.quantity
-        }))
-      };
-
-      const response = await fetch("/api/orders", {
+      const response = await fetch("/api/customer/wallet", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json"
+          "Content-Type": "application/json"
         },
-        credentials: "same-origin",
-        body: JSON.stringify(orderPayload)
+        body: JSON.stringify({
+          phone: walletPhone,
+          pin: walletPin
+        })
       });
 
-      let result: OrderApiResponse;
+     const data = await response.json() as {
+  success: boolean;
+  error?: string;
+  wallet: {
+    customerName: string;
+    balanceCents: number;
+    phone?: string;
+  };
+  orders?: {
+    order_number: string; status: string; created_at: string; total_cents: number;
+    payment_method: string; delivery_address: string; locality: string;
+    items: { product_name: string; quantity: number; unit_price_cents: number }[];
+  }[];
+  transactions?: {
+    transaction_type: string;
+    amount_cents: number;
+    description: string;
+    created_at: string;
+  }[];
+};
 
-      try {
-        result = await response.json();
-      } catch {
+      if (!response.ok || !data.success) {
         throw new Error(
-          "El servidor no devolvió una respuesta válida."
+          data.error || "No se pudo consultar la billetera."
         );
       }
 
-      if (!response.ok || result.success === false) {
-        throw new Error(
-          result.error ||
-          result.message ||
-          `No se pudo registrar el pedido. Código: ${response.status}`
-        );
-      }
-
-      const generatedOrderNumber =
-        result.orderNumber ??
-        result.order_number ??
-        result.order?.orderNumber ??
-        result.order?.order_number ??
-        result.orderId ??
-        result.order_id ??
-        result.order?.id ??
-        result.id ??
-        "";
-
-      if (!generatedOrderNumber) {
-        throw new Error(
-          "El servidor respondió, pero no devolvió el número del pedido. No vuelvas a enviarlo hasta comprobar si quedó registrado."
-        );
-      }
-
-      setOrderNumber(String(generatedOrderNumber));
-      setReservation({
-        ...data,
-        items: [...cart]
-      });
-      setShowCheckout(false);
-      setShowCart(false);
+      setWalletData({ ...data.wallet, phone: data.wallet.phone || walletPhone });
+      setWalletTransactions(data.transactions || []);
+      setCustomerOrders(data.orders || []);
     } catch (error) {
-      if (!navigator.onLine && data.paymentMethod === "Efectivo al recibir") {
-        const localId = `PEND-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-        const pending = { localOrderNumber: localId, status: "pending_sms", createdAt: new Date().toISOString(), reservation: { ...data, items: [...cart] } };
-        try {
-          const key = "tienda_pending_orders_v1";
-          const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
-          localStorage.setItem(key, JSON.stringify([...existing, pending]));
-          setOrderNumber(localId);
-          setReservation({ ...data, items: [...cart] });
-          setShowCheckout(false);
-          setShowCart(false);
-        } catch {
-          setCheckoutError("Se perdió la conexión y no se pudo guardar el pedido en este teléfono.");
-        }
-      } else {
-        setCheckoutError(error instanceof Error ? error.message : "Ocurrió un error al registrar tu pedido.");
-      }
+      setWalletError(
+        error instanceof Error
+          ? error.message
+          : "Ocurrió un error al consultar las recompensas."
+      );
     } finally {
-      setSubmittingOrder(false);
+      setWalletLoading(false);
     }
   }
 
-  if (reservation) {
-    return (
-      <ReservationConfirmation
-        reservation={reservation}
-        orderNumber={orderNumber}
-        onBack={() => {
-          setReservation(null);
-          setOrderNumber("");
-          setCart([]);
-          void loadProducts();
-        }}
-        onEdit={() => {
-          setReservation(null);
-          setOrderNumber("");
-          setCheckoutError("");
-          setShowCheckout(true);
-        }}
-      />
-    );
-  }
 
-  if (showCheckout) {
-    return (
-      <div>
-        {checkoutError && (
-          <div
-            role="alert"
-            style={{
-              maxWidth: "650px",
-              margin: "15px auto",
-              padding: "13px 16px",
-              borderRadius: "10px",
-              border: "1px solid #e4aeae",
-              background: "#fff7f7",
-              color: "#a33b3b"
-            }}
-          >
-            <strong>No se pudo completar la reserva.</strong>
-            <p style={{ margin: "6px 0 0", fontSize: "14px" }}>
-              {checkoutError}
-            </p>
-          </div>
-        )}
-
-        {submittingOrder && (
-          <div
-            style={{
-              maxWidth: "650px",
-              margin: "15px auto",
-              padding: "13px",
-              textAlign: "center",
-              color: "#245c3b",
-              background: "#f0faf2",
-              borderRadius: "10px"
-            }}
-          >
-            Registrando tu pedido. Por favor, espera y no cierres esta página...
-          </div>
-        )}
-
-        <div
-          style={{
-            opacity: submittingOrder ? 0.65 : 1,
-            pointerEvents: submittingOrder ? "none" : "auto"
-          }}
-        >
-          <Checkout
-            items={cart}
-            subtotal={cartTotal}
-            onBack={() => {
-              if (!submittingOrder) {
-                setCheckoutError("");
-                setShowCheckout(false);
-              }
-            }}
-            onReserve={handleReserve}
-          />
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <main
-      style={{
-        maxWidth: "1200px",
-        margin: "0 auto",
-        padding: "24px 16px 50px",
-        color: "#26352b",
-        fontFamily: "Arial, sans-serif"
-      }}
-    >
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "15px",
-          flexWrap: "wrap",
-          marginBottom: "25px"
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, fontSize: "28px" }}>
-            Nuestra tienda
-          </h1>
+    <main className="store-container">
+      <header className="store-header">
+        <div className="logo-area">
+          <span className="logo-icon">T</span>
 
-          <p style={{ color: "#718074", marginTop: "7px" }}>
-            Encuentra todo lo que necesitas para tu hogar.
-          </p>
+          <div>
+            <h1>
+              Tienda <span>Online</span>
+            </h1>
+            <small>Todo lo que necesitas</small>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCart(true)}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "9px",
-            background: "#245c3b",
-            color: "white",
-            border: "none",
-            borderRadius: "12px",
-            padding: "13px 18px",
-            fontWeight: 700,
-            cursor: "pointer"
-          }}
-        >
-          <ShoppingCart size={20} />
-          Carrito ({cartCount})
-        </button>
+        <div className="header-actions">
+          <div style={{ position: "relative" }}>
+            <button
+              className="icon-button"
+              aria-label="Menú"
+              aria-expanded={menuOpen}
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+
+            {menuOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 10px)",
+                  right: 0,
+                  width: "220px",
+                  background: "#ffffff",
+                  borderRadius: "12px",
+                  padding: "10px",
+                  boxShadow: "0 8px 28px rgba(0,0,0,0.16)",
+                  border: "1px solid #e5e7eb",
+                  zIndex: 9999
+                }}
+              >
+               <a
+                  href="#mi-cuenta"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setMenuOpen(false);
+                    setAccountOpen(true);
+                    setWalletData(null);
+                    setWalletError("");
+                  }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#166534",
+                    textDecoration: "none",
+                    fontWeight: 700,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <span style={{ fontSize: "19px" }}>👤</span>
+                  Mi cuenta
+                </a>
+
+               <a
+                  href="#recompensas"
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#166534",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <span style={{ fontSize: "19px" }}>🎁</span>
+                  Mi cuenta
+                </a>
+
+                <a
+                  href="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "14px",
+                    color: "#1f2937",
+                    textDecoration: "none",
+                    fontWeight: 600,
+                    borderRadius: "8px"
+                  }}
+                >
+                  <Settings size={19} />
+                  Administrador
+                </a>
+              </div>
+            )}
+          </div>
+
+          <button
+            className="icon-button cart-button"
+            type="button"
+            onClick={() => {
+              document
+                .getElementById("catalogo-productos")
+                ?.scrollIntoView({ behavior: "smooth" });
+            }}
+          >
+            <ShoppingCart size={20} />
+            <span>Ver productos</span>
+          </button>
+        </div>
       </header>
 
-      {!isSearchControlled && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "10px",
-            border: "1px solid #dce4dd",
-            borderRadius: "12px",
-            padding: "12px 15px",
-            marginBottom: "20px"
-          }}
-        >
-          <input
-            type="search"
-            value={search}
-            onChange={(event) =>
-              handleSearchChange(event.target.value)
-            }
-            placeholder="Buscar productos..."
-            style={{
-              border: "none",
-              outline: "none",
-              width: "100%",
-              fontSize: "15px",
-              background: "transparent"
-            }}
-          />
+      <section className="store-benefits-top" aria-label="Ventajas de la tienda">
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Truck size={27} /></span>
+          <div><strong>Entrega el mismo día</strong><small>Recibe tu pedido en horas.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><ShieldCheck size={27} /></span>
+          <div><strong>Pago al recibir</strong><small>Paga en efectivo cuando llegue.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Percent size={27} /></span>
+          <div><strong>Ofertas especiales</strong><small>Descuentos todos los días.</small></div>
+        </div>
+      </section>
+
+      {accountOpen && (
+        <div role="dialog" aria-modal="true" aria-labelledby="customer-account-title"
+          style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px",overflowY:"auto"}}
+          onClick={(event)=>{if(event.target===event.currentTarget)setAccountOpen(false);}}>
+          <section style={{width:"100%",maxWidth:"560px",maxHeight:"90vh",overflowY:"auto",background:"#fff",borderRadius:"18px",padding:"24px",boxShadow:"0 20px 60px rgba(0,0,0,.25)"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"12px"}}>
+              <div><h2 id="customer-account-title" style={{margin:"0 0 5px",color:"#166534"}}>Mi cuenta</h2>
+                <p style={{margin:0,color:"#64748b"}}>Accede con tu móvil y tu PIN de 6 dígitos.</p></div>
+              <button type="button" aria-label="Cerrar" onClick={()=>setAccountOpen(false)} style={{border:0,background:"#f1f5f9",borderRadius:"9px",padding:"9px",cursor:"pointer"}}><X size={20}/></button>
+            </div>
+            <div style={{marginTop:"22px"}}>
+              <label htmlFor="wallet-phone" style={{display:"block",fontWeight:600,marginBottom:"6px"}}>Número de móvil</label>
+              <input id="wallet-phone" type="tel" value={walletPhone} onChange={e=>setWalletPhone(e.target.value)} placeholder="Introduce tu teléfono" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"15px",boxSizing:"border-box"}}/>
+              <label htmlFor="wallet-pin" style={{display:"block",fontWeight:600,marginBottom:"6px"}}>PIN de 6 dígitos</label>
+              <input id="wallet-pin" type="password" inputMode="numeric" maxLength={6} value={walletPin} onChange={e=>setWalletPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••" autoComplete="off" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"14px",boxSizing:"border-box"}}/>
+              <button type="button" onClick={checkCustomerWallet} disabled={walletLoading||!walletPhone.trim()||!/^\d{6}$/.test(walletPin)} style={{width:"100%",padding:"14px",background:"#16803d",color:"#fff",border:0,borderRadius:"9px",fontWeight:700,cursor:"pointer",opacity:walletLoading?0.7:1}}>{walletLoading?"Consultando cuenta...":"Entrar a mi cuenta"}</button>
+              {walletError&&<p role="alert" style={{color:"#b91c1c",background:"#fef2f2",padding:"12px",borderRadius:"8px"}}>{walletError}</p>}
+              {walletData&&<div style={{marginTop:"20px",display:"grid",gap:"14px"}}>
+                <div style={{padding:"17px",background:"#f0fdf4",border:"1px solid #bbf7d0",borderRadius:"12px"}}>
+                  <p style={{margin:"0 0 5px",color:"#475569"}}>Información de registro</p><h3 style={{margin:"0 0 5px",color:"#166534"}}>{walletData.customerName}</h3>
+                  <p style={{margin:0}}>Móvil: {walletData.phone}</p><p style={{margin:"12px 0 3px",color:"#475569"}}>Saldo disponible</p>
+                  <strong style={{fontSize:"25px",color:"#166534"}}>{(walletData.balanceCents/100).toFixed(2)} CUP</strong>
+                </div>
+                <div style={{padding:"16px",border:"1px solid #e2e8f0",borderRadius:"12px"}}><h3 style={{margin:"0 0 12px"}}>Mis pedidos</h3>
+                  {customerOrders.length===0?<p style={{color:"#64748b",margin:0}}>No encontramos pedidos asociados a este móvil.</p>:customerOrders.map((order,index)=><article key={`${order.order_number}-${index}`} style={{padding:"12px 0",borderTop:"1px solid #e2e8f0"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",gap:"10px",flexWrap:"wrap"}}><strong>{order.order_number}</strong><span style={{color:"#166534",fontWeight:600}}>{traducirEstadoPedido(order.status)}</span></div>
+                    <small style={{color:"#64748b"}}>{fechaPedidoEnEspanol(order.created_at)}</small><p style={{margin:"7px 0"}}>{order.items.map(item=>`${item.product_name} × ${item.quantity}`).join(", ")}</p>
+                    <strong>Total: {(order.total_cents/100).toFixed(2)} CUP</strong><p style={{margin:"5px 0 0",fontSize:"13px",color:"#64748b"}}>{order.delivery_address}{order.locality?`, ${order.locality}`:""}</p>
+                  </article>)}
+                </div>
+                <div style={{padding:"16px",border:"1px solid #e2e8f0",borderRadius:"12px"}}><h3 style={{margin:"0 0 10px"}}>Movimientos de recompensas</h3>
+                  {walletTransactions.length===0?<p style={{color:"#64748b",margin:0}}>Todavía no tienes movimientos.</p>:walletTransactions.map((t,index)=><div key={`${t.created_at}-${index}`} style={{padding:"9px 0",borderTop:"1px solid #e2e8f0"}}>
+                    <strong>{t.transaction_type==="earned"?"Crédito ganado":t.transaction_type==="spent"?"Pago con recompensas":"Movimiento"}</strong><p style={{margin:"4px 0",color:"#166534"}}>{(t.amount_cents/100).toFixed(2)} CUP</p><small style={{color:"#64748b"}}>{t.description} · {t.created_at}</small>
+                  </div>)}
+                </div>
+                <button type="button" onClick={()=>{setWalletData(null);setCustomerOrders([]);setWalletTransactions([]);setWalletPin("");}} style={{padding:"11px",background:"#f8fafc",border:"1px solid #cbd5e1",borderRadius:"9px",fontWeight:600}}>Cerrar mi sesión</button>
+              </div>}
+            </div>
+          </section>
         </div>
       )}
 
-      {!isCategoryControlled && (
-        <div
-          style={{
-            display: "flex",
-            gap: "9px",
-            overflowX: "auto",
-            paddingBottom: "15px",
-            marginBottom: "15px"
-          }}
-        >
-          {[
-            "Todos",
-            "Alimentos",
-            "Bebidas",
-            "Aseo personal",
-            "Productos de limpieza",
-            "Productos para el hogar",
-            "Otros productos"
-          ].map((category) => (
+
+      <section className="catalog-controls">
+        <div className="search-box">
+          <Search size={20} />
+
+          <input
+            type="search"
+            placeholder="¿Qué producto estás buscando?"
+            aria-label="Buscar productos"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+      </section>
+
+
+      <style>{`
+        .store-benefits-top {
+          width: min(1280px, calc(100% - 40px));
+          margin: 12px auto 18px;
+          padding: 12px 18px;
+          display: grid;
+          grid-template-columns: 1fr auto 1fr auto 1fr;
+          align-items: center;
+          gap: 18px;
+          box-sizing: border-box;
+          border: 1px solid #b7e4c0;
+          border-radius: 18px;
+          background: linear-gradient(100deg, #e2f9e8, #d2f3dc);
+          color: #064b25;
+          box-shadow: 0 4px 14px rgba(22, 101, 52, .07);
+        }
+        .store-benefit-item { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; }
+        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #00852f; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
+        .store-benefit-item strong { display: block; font-size: 15px; line-height: 1.2; font-weight: 800; }
+        .store-benefit-item small { display: block; margin-top: 4px; color: #486653; font-size: 12px; line-height: 1.3; }
+        .store-benefit-separator { width: 1px; height: 38px; background: #9dccaa; }
+        @media (max-width: 680px) {
+          .store-benefits-top { width: calc(100% - 28px); margin: 10px auto 14px; padding: 10px 8px; gap: 5px; border-radius: 14px; }
+          .store-benefit-item { flex-direction: column; text-align: center; gap: 5px; }
+          .store-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+          .store-benefit-icon svg { width: 22px; height: 22px; }
+          .store-benefit-item strong { font-size: 10px; line-height: 1.15; }
+          .store-benefit-item small { font-size: 9px; line-height: 1.2; margin-top: 3px; }
+          .store-benefit-separator { height: 48px; }
+        }
+        @media (min-width: 681px) and (max-width: 900px) {
+          .store-benefits-top { gap: 9px; padding: 10px; }
+          .store-benefit-item { gap: 7px; }
+          .store-benefit-item strong { font-size: 12px; }
+          .store-benefit-item small { font-size: 10px; }
+          .store-benefit-icon { width: 40px; height: 40px; flex-basis: 40px; }
+        }
+        @media (min-width: 768px) {
+          .homepage-ad-banner {
+            width: min(1280px, calc(100% - 40px)) !important;
+            max-width: 1280px;
+            height: 360px !important;
+            min-height: 360px !important;
+            margin: 22px auto 42px !important;
+            border: 2px solid #087638;
+            border-radius: 22px !important;
+            background: #006b35 !important;
+            box-shadow: 0 14px 32px rgba(0, 92, 43, .20);
+          }
+          .homepage-ad-banner .homepage-ad-media {
+            position: absolute !important;
+            right: 0 !important;
+            top: 0 !important;
+            width: 56% !important;
+            height: 100% !important;
+            object-fit: contain !important;
+            background: #fff !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            position: absolute !important;
+            left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
+            width: 44% !important; height: 100% !important; box-sizing: border-box;
+            display: flex !important; flex-direction: column; justify-content: center;
+            padding: 38px 44px !important; text-align: left;
+            background: linear-gradient(110deg, #006b35 0%, #078443 100%) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600 !important; font-size: clamp(30px, 3vw, 46px) !important;
+            line-height: 1.08; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
+          }
+          .homepage-ad-banner .homepage-ad-caption p {
+            color: #fff !important; font-size: clamp(16px, 1.35vw, 20px) !important;
+            line-height: 1.45; font-weight: 650; margin-top: 12px !important;
+          }
+        }
+        @media (max-width: 767px) {
+          .homepage-ad-banner {
+            width: calc(100% - 28px) !important; height: 330px !important; min-height: 330px !important;
+            margin: 14px auto 28px !important; border: 1px solid #087638;
+            border-radius: 18px !important; background: #006b35 !important;
+            box-shadow: 0 8px 20px rgba(0, 92, 43, .18);
+          }
+          .homepage-ad-banner .homepage-ad-media {
+            position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+            object-fit: contain !important; background: #fff !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+            padding: 18px 20px !important; background: linear-gradient(transparent, rgba(0,55,27,.96)) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600 !important; font-size: 25px !important; font-weight: 900;
+            text-shadow: 0 2px 5px rgba(0,0,0,.35);
+          }
+          .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
+        }
+        .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
+        .store-container { background: #f7faf7; }
+
+      `}</style>
+      {homepageAds.length > 0 ? (
+        <section className="homepage-ad-banner" aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 180, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#f4f7f4" }}>
+          {(() => { const ad = homepageAds[adIndex % homepageAds.length]; const media = ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} /> : <video src={ad.media_url} controls playsInline className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} />; return <>{ad.link_url ? <a href={ad.link_url} style={{ display: "block", color: "inherit", textDecoration: "none" }}>{media}</a> : media}{(ad.title || ad.description) && <div className="homepage-ad-caption" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 22px", color: "white", background: "linear-gradient(transparent,rgba(0,0,0,.78))", pointerEvents: "none" }}>{ad.title && <h2 style={{ margin: "18px 0 4px" }}>{ad.title}</h2>}{ad.description && <p style={{ margin: 0 }}>{ad.description}</p>}</div>}</>; })()}
+          {homepageAds.length > 1 && <div style={{ position: "absolute", right: 12, top: 12, display: "flex", gap: 8 }}><button type="button" aria-label="Publicidad anterior" onClick={() => setAdIndex(i => (i - 1 + homepageAds.length) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>‹</button><button type="button" aria-label="Publicidad siguiente" onClick={() => setAdIndex(i => (i + 1) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>›</button></div>}
+        </section>
+      ) : (
+      <section className="hero-section">
+        <div className="hero-content">
+          <span className="hero-label">
+            TU TIENDA DE CONFIANZA
+          </span>
+
+          <h2>
+            Todo lo que necesitas, en un solo lugar.
+          </h2>
+
+          <p>
+            Alimentos, bebidas, limpieza y productos
+            para tu hogar.
+          </p>
+
+          <a href="#categorias" className="hero-button">
+            Explorar productos
+          </a>
+        </div>
+
+        <div className="hero-image" aria-hidden="true">
+          🛍️
+        </div>
+      </section>
+      )}
+
+      <section id="categorias" className="catalog-section">
+        <div className="section-heading">
+          <span className="eyebrow">
+            NUESTRO CATÁLOGO
+          </span>
+
+          <h2>Compra por categoría</h2>
+
+          <p>Encuentra todo lo que necesitas.</p>
+        </div>
+
+        <div className="category-list">
+          {categories.map((category) => (
             <button
+              className={`category-button ${
+                selectedCategory === category ? "active" : ""
+              }`}
               key={category}
               type="button"
-              onClick={() => handleCategoryChange(category)}
-              style={{
-                flexShrink: 0,
-                padding: "10px 15px",
-                borderRadius: "30px",
-                border: "1px solid #245c3b",
-                background:
-                  selectedCategory === category
-                    ? "#245c3b"
-                    : "white",
-                color:
-                  selectedCategory === category
-                    ? "white"
-                    : "#245c3b",
-                cursor: "pointer",
-                fontWeight: 600
+              aria-pressed={selectedCategory === category}
+              onClick={() => {
+                setSelectedCategory(category);
+
+                document
+                  .getElementById("catalogo-productos")
+                  ?.scrollIntoView({ behavior: "smooth" });
               }}
             >
               {category}
             </button>
           ))}
         </div>
-      )}
+      </section>
 
-      {loading && (
-        <p style={{ textAlign: "center", padding: "35px" }}>
-          Cargando productos de nuestra tienda...
-        </p>
-      )}
+      <div id="catalogo-productos">
+        <ProductCatalog
+          searchValue={search}
+          onSearchValueChange={setSearch}
+          selectedCategoryValue={selectedCategory}
+          onSelectedCategoryChange={setSelectedCategory}
+        />
+      </div>
 
-      {!loading && loadError && (
-        <div
-          style={{
-            textAlign: "center",
-            padding: "30px",
-            border: "1px solid #e4aeae",
-            borderRadius: "12px",
-            background: "#fff7f7"
-          }}
-        >
-          <p style={{ color: "#a33b3b" }}>
-            No pudimos cargar los productos.
-          </p>
 
-          <p style={{ fontSize: "13px", color: "#718074" }}>
-            {loadError}
-          </p>
-
-          <button
-            type="button"
-            onClick={() => void loadProducts()}
-            style={{
-              padding: "11px 18px",
-              border: "none",
-              borderRadius: "9px",
-              background: "#245c3b",
-              color: "white",
-              fontWeight: 700,
-              cursor: "pointer"
-            }}
-          >
-            Volver a intentarlo
-          </button>
-        </div>
-      )}
-
-      {!loading && !loadError && (
-        <>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns:
-                "repeat(auto-fill, minmax(205px, 1fr))",
-              gap: "20px"
-            }}
-          >
-            {filteredProducts.map((product) => (
-              <article
-                key={product.id}
-                className="shop-product-card"
-                style={{
-                  border: "1px solid #dce9df",
-                  borderRadius: "18px",
-                  padding: "14px",
-                  background: "#ffffff",
-                  boxShadow: "0 7px 22px rgba(0,107,53,.09)",
-                  minWidth: 0
-                }}
-              >
-                <div
-                  style={{
-                    height: "190px",
-                    display: "flex",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    background: "#f1f8f2",
-                    borderRadius: "11px",
-                    overflow: "hidden",
-                    fontSize: "14px",
-                    marginBottom: "13px"
-                  }}
-                >
-                  {product.imageUrl ? (
-                    <img
-                      src={product.imageUrl}
-                      alt={product.name}
-                      loading="lazy"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "contain"
-                      }}
-                    />
-                  ) : (
-                    <span style={{ color: "#718074", fontWeight: 600 }}>Foto del producto</span>
-                  )}
-                </div>
-
-                {product.featured && (
-                  <span
-                    style={{
-                      display: "inline-block",
-                      color: "#8a641c",
-                      background: "#fff3d5",
-                      padding: "4px 8px",
-                      borderRadius: "20px",
-                      fontSize: "11px",
-                      marginBottom: "7px"
-                    }}
-                  >
-                    Destacado
-                  </span>
-                )}
-
-                <h3 style={{ fontSize: "16px", margin: "5px 0" }}>
-                  {product.name}
-                </h3>
-
-                <p
-                  style={{
-                    fontSize: "13px",
-                    color: "#718074",
-                    minHeight: "32px",
-                    margin: "5px 0"
-                  }}
-                >
-                  {product.description}
-                </p>
-
-                <p
-                  style={{
-                    fontSize: "19px",
-                    fontWeight: 700,
-                    color: "#087638",
-                    margin: "10px 0"
-                  }}
-                >
-                  {formatPrice(product.price)}
-                </p>
-
-                <p style={{ fontSize: "12px", color: "#718074" }}>
-                  Disponibles: {product.stock}
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => addToCart(product)}
-                  disabled={product.stock <= 0}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    gap: "7px",
-                    padding: "11px",
-                    border: "none",
-                    borderRadius: "9px",
-                    background: "#087638",
-                    color: "white",
-                    fontWeight: 700,
-                    cursor: product.stock <= 0 ? "not-allowed" : "pointer",
-                    opacity: product.stock <= 0 ? 0.5 : 1
-                  }}
-                >
-                  <Plus size={17} />
-                  {product.stock <= 0 ? "Agotado" : "Añadir"}
-                </button>
-              </article>
-            ))}
-          </div>
-
-          {filteredProducts.length === 0 && (
-            <p style={{ textAlign: "center", padding: "35px" }}>
-              No encontramos productos con esa búsqueda.
-            </p>
-          )}
-        </>
-      )}
-
-      <style>{`
-        @media (max-width: 600px) {
-          #catalogo-productos > main { padding: 18px 12px 36px !important; }
-          #catalogo-productos .shop-product-card { padding: 11px !important; }
-          #catalogo-productos .shop-product-card img { object-fit: contain !important; }
-        }
-      `}</style>
-
-      {showCart && (
-        <div
-          onClick={() => setShowCart(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.45)",
-            zIndex: 1000,
-            display: "flex",
-            justifyContent: "flex-end"
-          }}
-        >
-          <section
-            onClick={(event) => event.stopPropagation()}
-            style={{
-              width: "min(100%, 430px)",
-              height: "100%",
-              overflowY: "auto",
-              background: "white",
-              padding: "22px",
-              boxSizing: "border-box"
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center"
-              }}
-            >
-              <h2>Mi carrito</h2>
-
-              <button
-                type="button"
-                onClick={() => setShowCart(false)}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  fontSize: "25px",
-                  cursor: "pointer"
-                }}
-              >
-                ×
-              </button>
-            </div>
-
-            {cart.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "45px 10px" }}>
-                <ShoppingBag size={45} color="#718074" />
-                <p>Tu carrito está vacío.</p>
-              </div>
-            ) : (
-              <>
-                {cart.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: "12px",
-                      alignItems: "center",
-                      borderBottom: "1px solid #e4eae5",
-                      padding: "15px 0"
-                    }}
-                  >
-                    <div style={{ flex: 1 }}>
-                      <strong>{item.name}</strong>
-
-                      <p style={{ margin: "5px 0", color: "#245c3b" }}>
-                        {formatPrice(item.price * item.quantity)}
-                      </p>
-
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "12px"
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => decreaseQuantity(item.id)}
-                          aria-label="Disminuir cantidad"
-                        >
-                          <Minus size={15} />
-                        </button>
-
-                        {item.quantity}
-
-                        <button
-                          type="button"
-                          onClick={() => increaseQuantity(item.id)}
-                          aria-label="Aumentar cantidad"
-                        >
-                          <Plus size={15} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => removeFromCart(item.id)}
-                      aria-label="Eliminar producto"
-                      style={{
-                        border: "none",
-                        background: "transparent",
-                        color: "#b33b3b",
-                        cursor: "pointer"
-                      }}
-                    >
-                      <Trash2 size={19} />
-                    </button>
-                  </div>
-                ))}
-
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    marginTop: "22px",
-                    fontSize: "19px",
-                    fontWeight: 700
-                  }}
-                >
-                  <span>Subtotal</span>
-                  <span>{formatPrice(cartTotal)}</span>
-                </div>
-
-                <p style={{ color: "#718074", fontSize: "13px" }}>
-                  El pago se realizará en efectivo al recibir el pedido.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCheckoutError("");
-                    setShowCart(false);
-                    setShowCheckout(true);
-                  }}
-                  style={{
-                    width: "100%",
-                    padding: "15px",
-                    marginTop: "15px",
-                    border: "none",
-                    borderRadius: "10px",
-                    background: "#087638",
-                    color: "white",
-                    fontWeight: 700,
-                    cursor: "pointer"
-                  }}
-                >
-                  Continuar con la reserva
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCart([])}
-                  style={{
-                    width: "100%",
-                    padding: "12px",
-                    marginTop: "9px",
-                    border: "1px solid #dce4dd",
-                    borderRadius: "10px",
-                    background: "white",
-                    color: "#a33b3b",
-                    cursor: "pointer"
-                  }}
-                >
-                  Vaciar carrito
-                </button>
-              </>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowCart(false)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "7px",
-                marginTop: "20px",
-                border: "none",
-                background: "transparent",
-                color: "#245c3b",
-                cursor: "pointer"
-              }}
-            >
-              <ArrowLeft size={17} />
-              Seguir comprando
-            </button>
-          </section>
-        </div>
-      )}
+      <footer className="store-footer">
+        <strong>Tienda Online</strong>
+        <p>Gracias por confiar en nosotros.</p>
+      </footer>
     </main>
   );
 }
