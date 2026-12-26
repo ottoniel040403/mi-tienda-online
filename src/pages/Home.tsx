@@ -393,10 +393,10 @@ export default function Home() {
             height: 360px !important;
             min-height: 360px !important;
             margin: 22px auto 42px !important;
-            border: 2px solid #174b91;
+            border: 2px solid #087638;
             border-radius: 22px !important;
-            background: linear-gradient(115deg, #123b78 0%, #174f9b 100%) !important;
-            box-shadow: 0 14px 32px rgba(13, 45, 100, .22);
+            background: linear-gradient(115deg, #006b35 0%, #078443 100%) !important;
+            box-shadow: 0 14px 32px rgba(0, 92, 43, .20);
           }
           .homepage-ad-banner .homepage-ad-media {
             position: absolute;
@@ -411,10 +411,10 @@ export default function Home() {
             left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
             width: 44%; box-sizing: border-box; display: flex; flex-direction: column;
             justify-content: center; padding: 38px 44px !important; text-align: left;
-            background: linear-gradient(110deg, #123b78 0%, #174f9b 100%) !important;
+            background: linear-gradient(110deg, #006b35 0%, #078443 100%) !important;
           }
           .homepage-ad-banner .homepage-ad-caption h2 {
-            color: #ff9bcf; font-size: clamp(30px, 3vw, 46px); line-height: 1.08;
+            color: #ffe600; font-size: clamp(30px, 3vw, 46px); line-height: 1.08;
             font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
           }
           .homepage-ad-banner .homepage-ad-caption p {
@@ -425,9 +425,9 @@ export default function Home() {
         @media (max-width: 767px) {
           .homepage-ad-banner {
             width: calc(100% - 28px) !important; height: 330px !important; min-height: 330px !important;
-            margin: 14px auto 28px !important; border: 1px solid #174b91;
-            border-radius: 18px !important; background: #123b78 !important;
-            box-shadow: 0 8px 20px rgba(13, 45, 100, .18);
+            margin: 14px auto 28px !important; border: 1px solid #087638;
+            border-radius: 18px !important; background: #006b35 !important;
+            box-shadow: 0 8px 20px rgba(0, 92, 43, .18);
           }
           .homepage-ad-banner .homepage-ad-media {
             position: absolute; inset: 0 0 auto 0; width: 100% !important; height: 100% !important;
@@ -435,13 +435,13 @@ export default function Home() {
           }
           .homepage-ad-banner .homepage-ad-caption {
             left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
-            padding: 18px 20px !important; background: linear-gradient(transparent, rgba(8,25,62,.96)) !important;
+            padding: 18px 20px !important; background: linear-gradient(transparent, rgba(0,55,27,.96)) !important;
           }
-          .homepage-ad-banner .homepage-ad-caption h2 { color: #ff9bcf; font-size: 25px; font-weight: 900; text-shadow: 0 2px 5px rgba(0,0,0,.35); }
+          .homepage-ad-banner .homepage-ad-caption h2 { color: #ffe600; font-size: 25px; font-weight: 900; text-shadow: 0 2px 5px rgba(0,0,0,.35); }
           .homepage-ad-banner .homepage-ad-caption p { color: #fff; font-weight: 650; }
         }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
-        .store-container { background: #f4f7fc; }
+        .store-container { background: #f7faf7; }
 
       `}</style>
       {homepageAds.length > 0 ? (
