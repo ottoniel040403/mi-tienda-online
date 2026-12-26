@@ -29,7 +29,7 @@ export default function Home() {
   const [adIndex, setAdIndex] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/ads").then(r => r.json() as Promise<{ success?: boolean; ads?: HomepageAd[] }>).then((data) => {
+    fetch("/api/ads", { cache: "no-store", headers: { Accept: "application/json" } }).then(r => r.json() as Promise<{ success?: boolean; ads?: HomepageAd[] }>).then((data) => {
       if (!cancelled && data.success) setHomepageAds(data.ads ?? []);
     }).catch(() => { /* La portada original permanece como alternativa. */ });
     return () => { cancelled = true; };
@@ -395,31 +395,33 @@ export default function Home() {
             margin: 22px auto 42px !important;
             border: 2px solid #087638;
             border-radius: 22px !important;
-            background: linear-gradient(115deg, #006b35 0%, #078443 100%) !important;
+            background: #006b35 !important;
             box-shadow: 0 14px 32px rgba(0, 92, 43, .20);
           }
           .homepage-ad-banner .homepage-ad-media {
-            position: absolute;
-            right: 0;
-            top: 0;
+            position: absolute !important;
+            right: 0 !important;
+            top: 0 !important;
             width: 56% !important;
             height: 100% !important;
             object-fit: contain !important;
-            background: #fff;
+            background: #fff !important;
           }
           .homepage-ad-banner .homepage-ad-caption {
+            position: absolute !important;
             left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
-            width: 44%; box-sizing: border-box; display: flex; flex-direction: column;
-            justify-content: center; padding: 38px 44px !important; text-align: left;
+            width: 44% !important; height: 100% !important; box-sizing: border-box;
+            display: flex !important; flex-direction: column; justify-content: center;
+            padding: 38px 44px !important; text-align: left;
             background: linear-gradient(110deg, #006b35 0%, #078443 100%) !important;
           }
           .homepage-ad-banner .homepage-ad-caption h2 {
-            color: #ffe600; font-size: clamp(30px, 3vw, 46px); line-height: 1.08;
-            font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
+            color: #ffe600 !important; font-size: clamp(30px, 3vw, 46px) !important;
+            line-height: 1.08; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
           }
           .homepage-ad-banner .homepage-ad-caption p {
-            color: #fff; font-size: clamp(16px, 1.35vw, 20px); line-height: 1.45;
-            font-weight: 650; margin-top: 12px !important;
+            color: #fff !important; font-size: clamp(16px, 1.35vw, 20px) !important;
+            line-height: 1.45; font-weight: 650; margin-top: 12px !important;
           }
         }
         @media (max-width: 767px) {
@@ -430,15 +432,18 @@ export default function Home() {
             box-shadow: 0 8px 20px rgba(0, 92, 43, .18);
           }
           .homepage-ad-banner .homepage-ad-media {
-            position: absolute; inset: 0 0 auto 0; width: 100% !important; height: 100% !important;
-            object-fit: contain !important; background: #fff;
+            position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+            object-fit: contain !important; background: #fff !important;
           }
           .homepage-ad-banner .homepage-ad-caption {
             left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
             padding: 18px 20px !important; background: linear-gradient(transparent, rgba(0,55,27,.96)) !important;
           }
-          .homepage-ad-banner .homepage-ad-caption h2 { color: #ffe600; font-size: 25px; font-weight: 900; text-shadow: 0 2px 5px rgba(0,0,0,.35); }
-          .homepage-ad-banner .homepage-ad-caption p { color: #fff; font-weight: 650; }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600 !important; font-size: 25px !important; font-weight: 900;
+            text-shadow: 0 2px 5px rgba(0,0,0,.35);
+          }
+          .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
         }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
         .store-container { background: #f7faf7; }
