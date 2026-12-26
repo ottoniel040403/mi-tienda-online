@@ -716,11 +716,11 @@ export default function ProductCatalog({
                 key={product.id}
                 className="shop-product-card"
                 style={{
-                  border: "1px solid #dce5f2",
+                  border: "1px solid #dce9df",
                   borderRadius: "18px",
                   padding: "14px",
                   background: "#ffffff",
-                  boxShadow: "0 7px 22px rgba(18,59,120,.09)",
+                  boxShadow: "0 7px 22px rgba(0,107,53,.09)",
                   minWidth: 0
                 }}
               >
@@ -730,7 +730,7 @@ export default function ProductCatalog({
                     display: "flex",
                     justifyContent: "center",
                     alignItems: "center",
-                    background: "#f0f5fc",
+                    background: "#f1f8f2",
                     borderRadius: "11px",
                     overflow: "hidden",
                     fontSize: "14px",
@@ -749,7 +749,7 @@ export default function ProductCatalog({
                       }}
                     />
                   ) : (
-                    <span style={{ color: "#72839b", fontWeight: 600 }}>Foto del producto</span>
+                    <span style={{ color: "#718074", fontWeight: 600 }}>Foto del producto</span>
                   )}
                 </div>
 
@@ -788,7 +788,7 @@ export default function ProductCatalog({
                   style={{
                     fontSize: "19px",
                     fontWeight: 700,
-                    color: "#123b78",
+                    color: "#087638",
                     margin: "10px 0"
                   }}
                 >
@@ -812,7 +812,7 @@ export default function ProductCatalog({
                     padding: "11px",
                     border: "none",
                     borderRadius: "9px",
-                    background: "#123b78",
+                    background: "#087638",
                     color: "white",
                     fontWeight: 700,
                     cursor: product.stock <= 0 ? "not-allowed" : "pointer",
@@ -987,7 +987,7 @@ export default function ProductCatalog({
                     marginTop: "15px",
                     border: "none",
                     borderRadius: "10px",
-                    background: "#123b78",
+                    background: "#087638",
                     color: "white",
                     fontWeight: 700,
                     cursor: "pointer"
