@@ -421,74 +421,33 @@ export default function Home() {
           .store-benefit-item small { font-size: 10px; }
           .store-benefit-icon { width: 40px; height: 40px; flex-basis: 40px; }
         }
-        @media (min-width: 768px) {
-          .homepage-ad-banner {
-            width: min(1280px, calc(100% - 40px)) !important;
-            max-width: 1280px;
-            height: 360px !important;
-            min-height: 360px !important;
-            margin: 22px auto 42px !important;
-            border: 2px solid #087638;
-            border-radius: 22px !important;
-            background: #006b35 !important;
-            box-shadow: 0 14px 32px rgba(0, 92, 43, .20);
-          }
-          .homepage-ad-banner .homepage-ad-media {
-            position: absolute !important;
-            right: 0 !important;
-            top: 0 !important;
-            width: 56% !important;
-            height: 100% !important;
-            object-fit: contain !important;
-            background: #fff !important;
-          }
-          .homepage-ad-banner .homepage-ad-caption {
-            position: absolute !important;
-            left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
-            width: 44% !important; height: 100% !important; box-sizing: border-box;
-            display: flex !important; flex-direction: column; justify-content: center;
-            padding: 38px 44px !important; text-align: left;
-            background: linear-gradient(110deg, #006b35 0%, #078443 100%) !important;
-          }
-          .homepage-ad-banner .homepage-ad-caption h2 {
-            color: #ffe600 !important; font-size: clamp(30px, 3vw, 46px) !important;
-            line-height: 1.08; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
-          }
-          .homepage-ad-banner .homepage-ad-caption p {
-            color: #fff !important; font-size: clamp(16px, 1.35vw, 20px) !important;
-            line-height: 1.45; font-weight: 650; margin-top: 12px !important;
-          }
-        }
-        @media (max-width: 767px) {
-          .homepage-ad-banner {
-            width: calc(100% - 28px) !important; height: 330px !important; min-height: 330px !important;
-            margin: 14px auto 28px !important; border: 1px solid #087638;
-            border-radius: 18px !important; background: #006b35 !important;
-            box-shadow: 0 8px 20px rgba(0, 92, 43, .18);
-          }
-          .homepage-ad-banner .homepage-ad-media {
-            position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
-            object-fit: contain !important; background: #fff !important;
-          }
-          .homepage-ad-banner .homepage-ad-caption {
-            left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
-            padding: 18px 20px !important; background: linear-gradient(transparent, rgba(0,55,27,.96)) !important;
-          }
-          .homepage-ad-banner .homepage-ad-caption h2 {
-            color: #ffe600 !important; font-size: 25px !important; font-weight: 900;
-            text-shadow: 0 2px 5px rgba(0,0,0,.35);
-          }
-          .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
-        }
         .store-header { display:flex; align-items:center; gap:28px; }
         .header-search-controls { flex:1 1 480px; max-width:560px; margin:0 auto; }
         .header-search-controls .search-box { width:100%; }
-        .homepage-ad-fallback { width:min(1280px,calc(100% - 40px)); height:auto; min-height:0; margin:22px auto 28px; border-radius:20px; overflow:hidden; background:#006b35; }
-        .homepage-ad-fallback img { display:block; width:100%; height:auto; aspect-ratio:1165/303; object-fit:cover; }
+        .hero-section {
+          width: min(1280px, calc(100% - 40px)); min-height: 310px; margin: 22px auto 42px;
+          padding: 42px 54px; box-sizing: border-box; display:flex; align-items:center; justify-content:space-between;
+          gap:28px; overflow:hidden; border-radius:24px; color:#fff;
+          background:linear-gradient(112deg,#006b35 0%,#078443 58%,#0a8e49 100%);
+          box-shadow:0 14px 32px rgba(0,92,43,.18);
+        }
+        .hero-content { flex:1 1 62%; max-width:700px; position:relative; z-index:1; }
+        .hero-label { display:inline-block; padding:9px 15px; border-radius:999px; color:#17633b; background:#d9f4df; font-size:12px; font-weight:850; letter-spacing:1.2px; }
+        .hero-content h2 { margin:20px 0 14px; max-width:680px; color:#ffe600; font-size:clamp(34px,4vw,54px); line-height:1.08; font-weight:900; letter-spacing:-1.2px; }
+        .hero-content p { margin:0; color:rgba(255,255,255,.78); font-size:17px; line-height:1.6; }
+        .hero-button { display:inline-flex; align-items:center; justify-content:center; margin-top:24px; padding:15px 22px; border:0; border-radius:13px; color:#fff; background:#16834a; box-shadow:0 5px 14px rgba(0,0,0,.14); font-size:15px; font-weight:800; text-decoration:none; cursor:pointer; }
+        .hero-button:hover { background:#11934f; transform:translateY(-1px); }
+        .hero-image { flex:0 0 30%; display:flex; align-items:center; justify-content:center; font-size:clamp(90px,12vw,150px); line-height:1; filter:drop-shadow(0 12px 12px rgba(0,0,0,.14)); }
         @media(max-width:760px) {
           .store-header { flex-wrap:wrap; gap:8px; }
           .header-search-controls { order:3; flex:1 0 100%; max-width:none; margin:8px 0 0; }
-          .homepage-ad-fallback { width:calc(100% - 28px); margin:14px auto 22px; }
+          .hero-section { width:calc(100% - 56px); min-height:405px; margin:18px auto 42px; padding:28px 30px 30px; border-radius:25px; align-items:flex-start; position:relative; }
+          .hero-content { max-width:100%; flex:1 1 100%; }
+          .hero-label { padding:9px 13px; font-size:11px; letter-spacing:1px; }
+          .hero-content h2 { max-width:310px; margin:18px 0 16px; font-size:clamp(30px,7.2vw,38px); line-height:1.12; letter-spacing:-.8px; }
+          .hero-content p { max-width:290px; font-size:16px; line-height:1.65; color:rgba(255,255,255,.58); }
+          .hero-button { margin-top:24px; padding:16px 21px; font-size:15px; }
+          .hero-image { position:absolute; right:22px; top:135px; width:100px; height:130px; font-size:82px; }
         }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
         .category-list { display:grid !important; grid-template-columns:repeat(9,minmax(0,1fr)); gap:10px !important; margin-top:14px; }
@@ -505,20 +464,25 @@ export default function Home() {
         .category-button:nth-child(9)::before { content:"▦"; color:#087638; font-size:32px; }
         .category-button.active { background:#087638 !important; color:#fff !important; border-color:#087638 !important; }
         .category-button.active::before { color:#fff !important; }
-        .homepage-ad-fallback { width:min(1280px,calc(100% - 40px)); height:auto; min-height:0; margin:22px auto 28px; border-radius:20px; overflow:hidden; background:#006b35; }
-        .homepage-ad-fallback img { display:block; width:100%; height:auto; aspect-ratio:1165/303; object-fit:cover; }
         @media(max-width:900px) { .category-list { grid-template-columns:repeat(5,minmax(0,1fr)); } }
         @media(max-width:600px) { .category-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px !important; } .category-button { min-height:82px !important; font-size:11px !important; } }
         .store-container { background: #f7faf7; }
 
       `}</style>
-      <section className="homepage-ad-banner homepage-ad-fallback" aria-label="Ofertas especiales para tu hogar">
-        <img
-          src="/mercado-san-luis-banner-aprobado.webp"
-          alt="Ofertas especiales para tu hogar: arroz, leche, aceite, café, frutas y productos de uso diario"
-          loading="eager"
-          fetchPriority="high"
-        />
+      <section className="hero-section" aria-label="Bienvenido a Mercado San Luis">
+        <div className="hero-content">
+          <span className="hero-label">TU TIENDA DE CONFIANZA</span>
+          <h2>Todo lo que necesitas, en un solo lugar.</h2>
+          <p>Alimentos, bebidas, limpieza y productos para tu hogar.</p>
+          <button
+            type="button"
+            className="hero-button"
+            onClick={() => document.getElementById("catalogo-productos")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            Explorar productos
+          </button>
+        </div>
+        <div className="hero-image" aria-hidden="true">🛍️</div>
       </section>
 
       <section id="categorias" className="catalog-section">
