@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ShoppingCart,
   Search,
@@ -19,21 +19,12 @@ const categories = [
   "Aseo personal",
   "Productos de limpieza",
   "Productos para el hogar",
+  "Frutas y Verduras",
+  "Carnes",
   "Otros productos"
 ];
 
-interface HomepageAd { id: number; title: string | null; description: string | null; media_url: string; media_type: "image" | "video"; link_url: string | null; sort_order: number; active: number; }
-
 export default function Home() {
-  const [homepageAds, setHomepageAds] = useState<HomepageAd[]>([]);
-  const [adIndex, setAdIndex] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/ads", { cache: "no-store", headers: { Accept: "application/json" } }).then(r => r.json() as Promise<{ success?: boolean; ads?: HomepageAd[] }>).then((data) => {
-      if (!cancelled && data.success) setHomepageAds(data.ads ?? []);
-    }).catch(() => { /* La portada original permanece como alternativa. */ });
-    return () => { cancelled = true; };
-  }, []);
  const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState("Todos");
@@ -500,19 +491,35 @@ export default function Home() {
           .homepage-ad-fallback { width:calc(100% - 28px); margin:14px auto 22px; }
         }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
+        .category-list { display:grid !important; grid-template-columns:repeat(9,minmax(0,1fr)); gap:10px !important; margin-top:14px; }
+        .category-button { min-height:92px !important; padding:10px 6px !important; border:1px solid #e1e8e2 !important; border-radius:16px !important; background:#fff !important; color:#111 !important; box-shadow:0 3px 8px rgba(0,0,0,.09) !important; display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:7px; font-size:12px !important; font-weight:750 !important; white-space:normal !important; text-align:center; }
+        .category-button::before { display:block; font-size:27px; line-height:1; }
+        .category-button:nth-child(1)::before { content:"▦"; color:#087638; font-size:32px; }
+        .category-button:nth-child(2)::before { content:"🧺"; }
+        .category-button:nth-child(3)::before { content:"🍾"; }
+        .category-button:nth-child(4)::before { content:"🧴"; }
+        .category-button:nth-child(5)::before { content:"🧽"; }
+        .category-button:nth-child(6)::before { content:"🧻"; }
+        .category-button:nth-child(7)::before { content:"🍌"; }
+        .category-button:nth-child(8)::before { content:"🥩"; }
+        .category-button:nth-child(9)::before { content:"▦"; color:#087638; font-size:32px; }
+        .category-button.active { background:#087638 !important; color:#fff !important; border-color:#087638 !important; }
+        .category-button.active::before { color:#fff !important; }
+        .homepage-ad-fallback { width:min(1280px,calc(100% - 40px)); height:auto; min-height:0; margin:22px auto 28px; border-radius:20px; overflow:hidden; background:#006b35; }
+        .homepage-ad-fallback img { display:block; width:100%; height:auto; aspect-ratio:1165/303; object-fit:cover; }
+        @media(max-width:900px) { .category-list { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+        @media(max-width:600px) { .category-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px !important; } .category-button { min-height:82px !important; font-size:11px !important; } }
         .store-container { background: #f7faf7; }
 
       `}</style>
-      {homepageAds.length > 0 ? (
-        <section className="homepage-ad-banner" aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 180, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#f4f7f4" }}>
-          {(() => { const ad = homepageAds[adIndex % homepageAds.length]; const media = ad.media_type === "image" ? <img src={ad.media_url} alt={ad.title || "Publicidad"} className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} /> : <video src={ad.media_url} controls playsInline className="homepage-ad-media" style={{ display: "block", width: "100%", height: "clamp(180px, 26vw, 320px)", objectFit: "contain" }} />; return <>{ad.link_url ? <a href={ad.link_url} style={{ display: "block", color: "inherit", textDecoration: "none" }}>{media}</a> : media}{(ad.title || ad.description) && <div className="homepage-ad-caption" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 22px", color: "white", background: "linear-gradient(transparent,rgba(0,0,0,.78))", pointerEvents: "none" }}>{ad.title && <h2 style={{ margin: "18px 0 4px" }}>{ad.title}</h2>}{ad.description && <p style={{ margin: 0 }}>{ad.description}</p>}</div>}</>; })()}
-          {homepageAds.length > 1 && <div style={{ position: "absolute", right: 12, top: 12, display: "flex", gap: 8 }}><button type="button" aria-label="Publicidad anterior" onClick={() => setAdIndex(i => (i - 1 + homepageAds.length) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>‹</button><button type="button" aria-label="Publicidad siguiente" onClick={() => setAdIndex(i => (i + 1) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>›</button></div>}
-        </section>
-      ) : (
-        <section className="homepage-ad-banner homepage-ad-fallback" aria-label="Ofertas especiales para tu hogar">
-          <img src="/mercado-san-luis-banner-aprobado.webp" alt="Ofertas especiales para tu hogar: arroz, leche, aceite, café, frutas y productos de uso diario" />
-        </section>
-      )}
+      <section className="homepage-ad-banner homepage-ad-fallback" aria-label="Ofertas especiales para tu hogar">
+        <img
+          src="/mercado-san-luis-banner-aprobado.webp"
+          alt="Ofertas especiales para tu hogar: arroz, leche, aceite, café, frutas y productos de uso diario"
+          loading="eager"
+          fetchPriority="high"
+        />
+      </section>
 
       <section id="categorias" className="catalog-section">
         <div className="section-heading">
