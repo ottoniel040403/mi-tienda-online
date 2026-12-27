@@ -202,6 +202,13 @@ export default function Home() {
           </div>
         </div>
 
+        <div className="catalog-controls header-search-controls">
+          <div className="search-box">
+            <Search size={20} />
+            <input type="search" placeholder="¿Qué producto estás buscando?" aria-label="Buscar productos" value={search} onChange={(event) => setSearch(event.target.value)} />
+          </div>
+        </div>
+
         <div className="header-actions">
           <div style={{ position: "relative" }}>
             <button
@@ -375,20 +382,6 @@ export default function Home() {
       )}
 
 
-      <section className="catalog-controls">
-        <div className="search-box">
-          <Search size={20} />
-
-          <input
-            type="search"
-            placeholder="¿Qué producto estás buscando?"
-            aria-label="Buscar productos"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-      </section>
-
 
       <style>{`
         .logo-area { display:flex; align-items:center; gap:12px; flex:0 0 auto; }
@@ -496,6 +489,16 @@ export default function Home() {
           }
           .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
         }
+        .store-header { display:flex; align-items:center; gap:28px; }
+        .header-search-controls { flex:1 1 480px; max-width:560px; margin:0 auto; }
+        .header-search-controls .search-box { width:100%; }
+        .homepage-ad-fallback { width:min(1280px,calc(100% - 40px)); height:auto; min-height:0; margin:22px auto 28px; border-radius:20px; overflow:hidden; background:#006b35; }
+        .homepage-ad-fallback img { display:block; width:100%; height:auto; aspect-ratio:1165/303; object-fit:cover; }
+        @media(max-width:760px) {
+          .store-header { flex-wrap:wrap; gap:8px; }
+          .header-search-controls { order:3; flex:1 0 100%; max-width:none; margin:8px 0 0; }
+          .homepage-ad-fallback { width:calc(100% - 28px); margin:14px auto 22px; }
+        }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
         .store-container { background: #f7faf7; }
 
@@ -506,30 +509,9 @@ export default function Home() {
           {homepageAds.length > 1 && <div style={{ position: "absolute", right: 12, top: 12, display: "flex", gap: 8 }}><button type="button" aria-label="Publicidad anterior" onClick={() => setAdIndex(i => (i - 1 + homepageAds.length) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>‹</button><button type="button" aria-label="Publicidad siguiente" onClick={() => setAdIndex(i => (i + 1) % homepageAds.length)} style={{ padding: "8px 12px", border: 0, borderRadius: 8, cursor: "pointer" }}>›</button></div>}
         </section>
       ) : (
-      <section className="hero-section">
-        <div className="hero-content">
-          <span className="hero-label">
-            TU TIENDA DE CONFIANZA
-          </span>
-
-          <h2>
-            Todo lo que necesitas, en un solo lugar.
-          </h2>
-
-          <p>
-            Alimentos, bebidas, limpieza y productos
-            para tu hogar.
-          </p>
-
-          <a href="#categorias" className="hero-button">
-            Explorar productos
-          </a>
-        </div>
-
-        <div className="hero-image" aria-hidden="true">
-          🛍️
-        </div>
-      </section>
+        <section className="homepage-ad-banner homepage-ad-fallback" aria-label="Ofertas especiales para tu hogar">
+          <img src="/mercado-san-luis-banner-aprobado.webp" alt="Ofertas especiales para tu hogar: arroz, leche, aceite, café, frutas y productos de uso diario" />
+        </section>
       )}
 
       <section id="categorias" className="catalog-section">
