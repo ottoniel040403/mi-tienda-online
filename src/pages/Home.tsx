@@ -19,6 +19,8 @@ const categories = [
   "Aseo personal",
   "Productos de limpieza",
   "Productos para el hogar",
+  "Frutas y Verduras",
+  "Carnes",
   "Otros productos"
 ];
 
@@ -168,6 +170,11 @@ export default function Home() {
             <h1>Mercado San Luis</h1>
             <small>Todo lo que necesitas</small>
           </div>
+        </div>
+
+        <div className="search-box header-search">
+          <Search size={20} />
+          <input type="search" placeholder="¿Qué producto estás buscando?" aria-label="Buscar productos" value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
 
         <div className="header-actions">
@@ -335,19 +342,7 @@ export default function Home() {
       )}
 
 
-      <section className="catalog-controls">
-        <div className="search-box">
-          <Search size={20} />
 
-          <input
-            type="search"
-            placeholder="¿Qué producto estás buscando?"
-            aria-label="Buscar productos"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-      </section>
 
 
       <style>{`
@@ -457,7 +452,48 @@ export default function Home() {
           .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
         }
         .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
-        .store-container { background: #f7faf7; }
+        .store-container { background: #fff; color: #101810; }
+        .store-header { width:min(1240px, calc(100% - 40px)); min-height:68px; margin:0 auto; display:flex; align-items:center; gap:28px; padding:7px 0; box-sizing:border-box; }
+        .header-search { flex:1 1 480px; max-width:560px; margin:0 auto; height:44px; display:flex; align-items:center; gap:12px; padding:0 15px; border:1px solid #d5ddd7; border-radius:13px; background:#fff; box-shadow:0 2px 7px rgba(0,0,0,.08); color:#333; box-sizing:border-box; }
+        .header-search input { width:100%; border:0; outline:0; background:transparent; font-size:15px; color:#17251b; }
+        .header-actions { display:flex; align-items:center; gap:14px; flex:0 0 auto; }
+        .icon-button { border:1px solid #e0e6e1; background:#fff; border-radius:12px; min-height:44px; }
+        .cart-button { background:#07852b !important; color:#fff !important; border:0 !important; padding:0 18px !important; font-weight:800; }
+        .store-benefits-top { width:min(1180px, calc(100% - 40px)); margin:5px auto 16px; padding:7px 18px; border-radius:16px; background:#e8f9e9; }
+        .store-benefit-icon { width:48px; height:48px; border-radius:50%; border:1px solid #d6efd9; }
+        .homepage-ad-banner { width:min(1180px,calc(100% - 40px)) !important; height:300px !important; min-height:300px !important; margin:0 auto 14px !important; border-radius:20px !important; }
+        .homepage-ad-banner .homepage-ad-media { object-fit:cover !important; background:#006b35 !important; }
+        .hero-section { width:min(1180px,calc(100% - 40px)); min-height:300px; margin:0 auto 16px; border-radius:20px; background:linear-gradient(110deg,#005b2b,#078b39); color:white; }
+        .hero-content h2 { color:#ffe600; }
+        .catalog-section { width:min(1180px,calc(100% - 40px)); margin:0 auto; }
+        .section-heading .eyebrow { display:none; }
+        .section-heading h2 { margin:0; color:#075c24; font-size:29px; font-weight:900; }
+        .section-heading p { margin:1px 0 9px; color:#4b554e; }
+        .category-list { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:9px; margin:8px 0 18px; }
+        .category-button { min-height:82px; padding:9px 5px; border:1px solid #e0e6e1; border-radius:15px; background:#fff; color:#111; box-shadow:0 3px 8px rgba(0,0,0,.10); font-weight:750; font-size:13px; }
+        .category-button::before { display:block; font-size:27px; line-height:1.2; margin-bottom:4px; }
+        .category-button:nth-child(1)::before,.category-button:nth-child(9)::before { content:'▦'; color:#07852d; }
+        .category-button:nth-child(2)::before { content:'🧺'; }
+        .category-button:nth-child(3)::before { content:'🍾'; }
+        .category-button:nth-child(4)::before { content:'🧴'; }
+        .category-button:nth-child(5)::before { content:'🧽'; }
+        .category-button:nth-child(6)::before { content:'🧻'; }
+        .category-button:nth-child(7)::before { content:'🍌'; }
+        .category-button:nth-child(8)::before { content:'🥩'; }
+        .category-button.active { background:linear-gradient(145deg,#078c2b,#00651e); color:#fff; border-color:#07852d; }
+        @media(max-width:900px) { .category-list { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+        @media(max-width:680px) {
+          .store-header { width:calc(100% - 24px); gap:8px; min-height:60px; }
+          .header-search { order:3; flex-basis:100%; max-width:none; height:40px; margin:0 0 4px; }
+          .store-header { flex-wrap:wrap; }
+          .header-actions { margin-left:auto; gap:7px; }
+          .store-benefits-top { width:calc(100% - 24px); margin:7px auto 12px; }
+          .homepage-ad-banner { width:calc(100% - 24px) !important; height:210px !important; min-height:210px !important; }
+          .catalog-section { width:calc(100% - 24px); }
+          .section-heading h2 { font-size:23px; }
+          .category-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+          .category-button { min-height:70px; font-size:11px; }
+        }
 
       `}</style>
       {homepageAds.length > 0 ? (
