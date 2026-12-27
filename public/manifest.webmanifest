@@ -1,10 +1,19 @@
+
 {
-  "name": "Tienda Online",
-  "short_name": "Tienda",
-  "description": "Tu tienda de productos diarios",
+  "name": "Mercado San Luis",
+  "short_name": "Mercado San Luis",
+  "description": "Tu mercado de productos diarios",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#167b50",
-  "lang": "es"
+  "theme_color": "#087b2e",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/mercado-san-luis-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }
