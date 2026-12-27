@@ -840,8 +840,8 @@ export default function ProductCatalog({
       <style>{`
         #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(6,minmax(0,1fr)) !important; gap:12px !important; }
         #catalogo-productos .shop-product-card { min-height:0 !important; padding:10px !important; border-radius:16px !important; box-shadow:0 3px 10px rgba(0,0,0,.10) !important; }
-        #catalogo-productos .shop-product-card > div:first-child { height:140px !important; border:0 !important; margin-bottom:8px !important; }
-        #catalogo-productos .shop-product-card h3 { font-size:14px !important; line-height:1.2 !important; }
+        #catalogo-productos .shop-product-card > div:first-child { height:150px !important; border:0 !important; margin-bottom:8px !important; }
+        #catalogo-productos .shop-product-card h3 { font-size:14px !important; line-height:1.2 !important; font-weight:750 !important; }
         #catalogo-productos .shop-product-card p { min-height:0 !important; margin:3px 0 !important; }
         @media(max-width:1050px) { #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
         @media(max-width:680px) {
@@ -857,10 +857,11 @@ export default function ProductCatalog({
           #catalogo-productos .shop-product-card img { object-fit: contain !important; }
         }
         @media (min-width: 900px) {
-          #catalogo-productos .shop-product-card { min-height: 390px; }
+          #catalogo-productos .shop-product-card { min-height: 0 !important; }
+          #catalogo-productos .shop-product-card > div:first-child { height: 135px !important; }
         }
         @media (max-width: 600px) {
-          #catalogo-productos .shop-product-card > div:first-child { height: 155px !important; }
+          #catalogo-productos .shop-product-card > div:first-child { height: 135px !important; }
           #catalogo-productos .shop-product-card h3 { font-size: 14px !important; }
           #catalogo-productos .shop-product-card p { overflow-wrap: anywhere; }
         }
