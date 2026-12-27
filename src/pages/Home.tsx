@@ -159,13 +159,14 @@ export default function Home() {
     <main className="store-container">
       <header className="store-header">
         <div className="logo-area">
-          <span className="logo-icon">T</span>
-
-          <div>
-            <h1>
-              Tienda <span>Online</span>
-            </h1>
-            <small>Todo lo que necesitas</small>
+          <img
+            className="store-brand-logo"
+            src="/mercado-san-luis-logo.png"
+            alt="Mercado San Luis"
+          />
+          <div className="store-brand-copy">
+            <h1>Mercado San Luis</h1>
+            <small>Tu tienda online en Cuba</small>
           </div>
         </div>
 
@@ -350,51 +351,114 @@ export default function Home() {
 
 
       <style>{`
-        :root { --store-green:#087b2e; --store-dark:#064d20; --store-yellow:#ffe600; }
-        * { box-sizing:border-box; }
-        .store-container { min-height:100vh; background:#fff !important; color:#101810; font-family:Arial,Helvetica,sans-serif; }
-        .store-header { width:100%; min-height:68px; margin:0; padding:9px max(4.8%,calc((100% - 1280px)/2)); display:flex; align-items:center; justify-content:space-between; gap:24px; background:#fff; border-bottom:1px solid #e4e9e4; box-shadow:0 2px 8px rgba(0,0,0,.05); position:relative; z-index:20; }
-        .logo-area { display:flex; align-items:center; gap:14px; flex:0 0 auto; }
-        .logo-icon { width:54px; height:54px; display:grid; place-items:center; border-radius:13px; background:linear-gradient(145deg,#079b31,#00621e); color:#fff; font-size:30px; font-weight:900; box-shadow:0 3px 8px #0002; }
-        .logo-area h1 { margin:0; color:#063e1b; font-size:25px; line-height:1.05; font-weight:900; letter-spacing:-.7px; }
-        .logo-area h1 span { color:#087b2e; } .logo-area small { display:block; margin-top:4px; color:#333; font-size:14px; }
-        .header-actions { display:flex; align-items:center; gap:14px; }
-        .icon-button { min-height:44px; display:flex; align-items:center; justify-content:center; gap:9px; padding:10px 15px; border:1px solid #dce5dd; border-radius:12px; background:#fff; color:#075b25; font-weight:800; cursor:pointer; box-shadow:0 2px 6px #0000000d; }
-        .cart-button { background:linear-gradient(135deg,#079a30,#00621e); color:#fff; border:0; padding:12px 18px; }
-        .store-benefits-top { width:min(1280px,calc(100% - 40px)); margin:8px auto 16px; padding:10px 18px; display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:18px; border:1px solid #a8dfb4; border-radius:18px; background:linear-gradient(100deg,#eaffed,#dff8e4); color:#071b0c; box-shadow:0 3px 9px #006b3510; }
-        .store-benefit-item { display:flex; align-items:center; justify-content:center; gap:12px; min-width:0; }
-        .store-benefit-icon { width:50px; height:50px; flex:0 0 50px; display:grid; place-items:center; border-radius:50%; color:#00852f; background:#fff; border:1px solid #d2eed7; box-shadow:0 2px 7px #006b3517; }
-        .store-benefit-item strong { display:block; font-size:16px; line-height:1.2; font-weight:900; } .store-benefit-item small { display:block; margin-top:4px; color:#26352a; font-size:13px; line-height:1.25; }
-        .store-benefit-separator { width:1px; height:38px; background:#36864b; }
-        .catalog-controls { width:min(520px,calc(100% - 40px)); margin:10px auto 14px; }
-        .search-box { display:flex; align-items:center; gap:12px; padding:11px 15px; background:#fff; border:1px solid #cfd8d0; border-radius:13px; box-shadow:0 2px 7px #0000000b; color:#37443a; }
-        .search-box input { width:100%; border:0; outline:0; background:transparent; color:#17251a; font-size:15px; }
-        .homepage-ad-banner { width:min(1280px,calc(100% - 40px)) !important; height:300px !important; min-height:300px !important; margin:16px auto 20px !important; overflow:hidden; border-radius:20px !important; border:1px solid #087638; background:linear-gradient(110deg,#004c20,#087b2e) !important; box-shadow:0 9px 24px #004d2024; }
-        .homepage-ad-banner .homepage-ad-media { width:100% !important; height:100% !important; object-fit:cover !important; background:#087b2e !important; }
-        .homepage-ad-banner .homepage-ad-caption { position:absolute !important; left:0 !important; top:0 !important; bottom:0 !important; right:auto !important; width:45% !important; padding:32px 42px !important; display:flex; flex-direction:column; justify-content:center; text-align:left; background:linear-gradient(105deg,#004d20f5,#087b2edb) !important; pointer-events:none; }
-        .homepage-ad-banner .homepage-ad-caption h2 { margin:0 0 12px !important; color:var(--store-yellow) !important; font-size:clamp(27px,3.2vw,46px) !important; line-height:1.06; font-weight:900; }
-        .homepage-ad-banner .homepage-ad-caption p { margin:0 !important; color:#fff !important; font-size:clamp(15px,1.5vw,20px) !important; line-height:1.4; font-weight:700; }
-        .homepage-ad-banner > div button { background:#fff; color:#087b2e; font-size:22px; font-weight:900; box-shadow:0 2px 8px #0003; }
-        .hero-section { width:min(1280px,calc(100% - 40px)); min-height:300px; margin:16px auto 20px; padding:35px 48px; display:flex; align-items:center; justify-content:space-between; gap:20px; overflow:hidden; border-radius:20px; color:#fff; background:radial-gradient(circle at 85% 20%,#6acb19 0,transparent 18%),linear-gradient(110deg,#004d20,#087b2e); box-shadow:0 9px 24px #004d2024; }
-        .hero-content { max-width:620px; position:relative; z-index:1; } .hero-label { display:inline-block; margin-bottom:10px; color:#ffe600; font-size:13px; font-weight:900; letter-spacing:1px; }
-        .hero-content h2 { margin:0 0 12px; color:#ffe600; font-size:clamp(32px,4vw,52px); line-height:1.05; font-weight:900; } .hero-content p { max-width:480px; margin:0 0 20px; color:#fff; font-size:18px; line-height:1.4; font-weight:650; }
-        .hero-button { display:inline-flex; align-items:center; justify-content:center; padding:13px 24px; border-radius:30px; background:#ffe600; color:#101810; font-weight:900; text-decoration:none; box-shadow:0 3px 8px #0003; } .hero-image { font-size:clamp(90px,12vw,160px); filter:drop-shadow(0 8px 8px #0004); }
-        .catalog-section { width:min(1280px,calc(100% - 40px)); max-width:1280px; margin:0 auto 22px; } .section-heading { margin:0 0 10px; }
-        .section-heading .eyebrow { color:#087b2e; font-size:12px; font-weight:900; letter-spacing:.7px; } .section-heading h2 { margin:0; color:#064d20; font-size:30px; line-height:1.12; font-weight:900; letter-spacing:-.5px; } .section-heading p { margin:4px 0 0; color:#465047; font-size:16px; }
-        .category-list { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:10px; margin-top:12px; }
-        .category-button { min-height:78px; padding:12px 10px; border:1px solid #e0e6e1; border-radius:15px; background:#fff; color:#111; font-weight:800; font-size:14px; box-shadow:0 3px 8px #00000012; cursor:pointer; transition:transform .15s,box-shadow .15s; }
-        .category-button:hover { transform:translateY(-2px); box-shadow:0 6px 13px #00000018; } .category-button.active { background:linear-gradient(145deg,#079b31,#00621e); border-color:#087b2e; color:#fff; }
-        .store-footer { margin-top:40px; padding:28px 20px; text-align:center; background:#064d20; color:#fff; } .store-footer p { margin:6px 0 0; color:#e1f5e5; }
-        @media (max-width:900px) { .store-header { padding:9px 20px; gap:12px; } .logo-area h1 { font-size:21px; } .category-list { grid-template-columns:repeat(4,minmax(0,1fr)); } .homepage-ad-banner { height:270px !important; min-height:270px !important; } }
-        @media (max-width:600px) {
-          .store-header { min-height:60px; padding:8px 12px; gap:8px; } .logo-area { gap:8px; } .logo-icon { width:42px; height:42px; border-radius:10px; font-size:24px; }
-          .logo-area h1 { font-size:17px; letter-spacing:-.3px; } .logo-area small { font-size:11px; margin-top:2px; } .header-actions { gap:6px; } .icon-button { min-height:40px; padding:8px 10px; border-radius:10px; } .cart-button { padding:9px 11px; } .cart-button span { display:none; }
-          .store-benefits-top { width:calc(100% - 24px); margin:8px auto 12px; padding:9px 5px; gap:4px; border-radius:13px; } .store-benefit-item { flex-direction:column; text-align:center; gap:5px; } .store-benefit-icon { width:34px; height:34px; flex-basis:34px; } .store-benefit-icon svg { width:20px; height:20px; } .store-benefit-item strong { font-size:10px; line-height:1.15; } .store-benefit-item small { font-size:8px; line-height:1.15; margin-top:2px; } .store-benefit-separator { height:42px; }
-          .catalog-controls { width:calc(100% - 24px); margin:8px auto 12px; } .homepage-ad-banner { width:calc(100% - 24px) !important; height:230px !important; min-height:230px !important; margin:12px auto 18px !important; border-radius:14px !important; } .homepage-ad-banner .homepage-ad-media { object-fit:cover !important; }
-          .homepage-ad-banner .homepage-ad-caption { width:58% !important; padding:16px 14px !important; background:linear-gradient(100deg,#004d20f5,#087b2e99) !important; } .homepage-ad-banner .homepage-ad-caption h2 { font-size:23px !important; margin-bottom:7px !important; } .homepage-ad-banner .homepage-ad-caption p { font-size:12px !important; }
-          .hero-section { width:calc(100% - 24px); min-height:230px; padding:22px 18px; border-radius:14px; } .hero-content h2 { font-size:28px; } .hero-content p { font-size:14px; } .hero-image { font-size:70px; }
-          .catalog-section { width:calc(100% - 24px); margin-bottom:18px; } .section-heading h2 { font-size:24px; } .section-heading p { font-size:13px; } .category-list { grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; } .category-button { min-height:66px; padding:8px 4px; border-radius:11px; font-size:10px; }
+        .logo-area { display:flex; align-items:center; gap:12px; flex:0 0 auto; }
+        .store-brand-logo { display:block; width:78px; height:66px; object-fit:contain; flex:0 0 auto; }
+        .store-brand-copy h1 { margin:0; color:#064d20; font-size:25px; line-height:1.05; font-weight:900; letter-spacing:-.6px; }
+        .store-brand-copy small { display:block; margin-top:4px; color:#333; font-size:13px; }
+        @media (max-width:680px) {
+          .logo-area { gap:7px; }
+          .store-brand-logo { width:48px; height:46px; }
+          .store-brand-copy h1 { font-size:16px; letter-spacing:-.3px; }
+          .store-brand-copy small { font-size:9px; margin-top:2px; }
         }
+        .store-benefits-top {
+          width: min(1280px, calc(100% - 40px));
+          margin: 12px auto 18px;
+          padding: 12px 18px;
+          display: grid;
+          grid-template-columns: 1fr auto 1fr auto 1fr;
+          align-items: center;
+          gap: 18px;
+          box-sizing: border-box;
+          border: 1px solid #b7e4c0;
+          border-radius: 18px;
+          background: linear-gradient(100deg, #e2f9e8, #d2f3dc);
+          color: #064b25;
+          box-shadow: 0 4px 14px rgba(22, 101, 52, .07);
+        }
+        .store-benefit-item { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; }
+        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #00852f; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
+        .store-benefit-item strong { display: block; font-size: 15px; line-height: 1.2; font-weight: 800; }
+        .store-benefit-item small { display: block; margin-top: 4px; color: #486653; font-size: 12px; line-height: 1.3; }
+        .store-benefit-separator { width: 1px; height: 38px; background: #9dccaa; }
+        @media (max-width: 680px) {
+          .store-benefits-top { width: calc(100% - 28px); margin: 10px auto 14px; padding: 10px 8px; gap: 5px; border-radius: 14px; }
+          .store-benefit-item { flex-direction: column; text-align: center; gap: 5px; }
+          .store-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+          .store-benefit-icon svg { width: 22px; height: 22px; }
+          .store-benefit-item strong { font-size: 10px; line-height: 1.15; }
+          .store-benefit-item small { font-size: 9px; line-height: 1.2; margin-top: 3px; }
+          .store-benefit-separator { height: 48px; }
+        }
+        @media (min-width: 681px) and (max-width: 900px) {
+          .store-benefits-top { gap: 9px; padding: 10px; }
+          .store-benefit-item { gap: 7px; }
+          .store-benefit-item strong { font-size: 12px; }
+          .store-benefit-item small { font-size: 10px; }
+          .store-benefit-icon { width: 40px; height: 40px; flex-basis: 40px; }
+        }
+        @media (min-width: 768px) {
+          .homepage-ad-banner {
+            width: min(1280px, calc(100% - 40px)) !important;
+            max-width: 1280px;
+            height: 360px !important;
+            min-height: 360px !important;
+            margin: 22px auto 42px !important;
+            border: 2px solid #087638;
+            border-radius: 22px !important;
+            background: #006b35 !important;
+            box-shadow: 0 14px 32px rgba(0, 92, 43, .20);
+          }
+          .homepage-ad-banner .homepage-ad-media {
+            position: absolute !important;
+            right: 0 !important;
+            top: 0 !important;
+            width: 56% !important;
+            height: 100% !important;
+            object-fit: contain !important;
+            background: #fff !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            position: absolute !important;
+            left: 0 !important; right: auto !important; top: 0 !important; bottom: 0 !important;
+            width: 44% !important; height: 100% !important; box-sizing: border-box;
+            display: flex !important; flex-direction: column; justify-content: center;
+            padding: 38px 44px !important; text-align: left;
+            background: linear-gradient(110deg, #006b35 0%, #078443 100%) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600 !important; font-size: clamp(30px, 3vw, 46px) !important;
+            line-height: 1.08; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,.18);
+          }
+          .homepage-ad-banner .homepage-ad-caption p {
+            color: #fff !important; font-size: clamp(16px, 1.35vw, 20px) !important;
+            line-height: 1.45; font-weight: 650; margin-top: 12px !important;
+          }
+        }
+        @media (max-width: 767px) {
+          .homepage-ad-banner {
+            width: calc(100% - 28px) !important; height: 330px !important; min-height: 330px !important;
+            margin: 14px auto 28px !important; border: 1px solid #087638;
+            border-radius: 18px !important; background: #006b35 !important;
+            box-shadow: 0 8px 20px rgba(0, 92, 43, .18);
+          }
+          .homepage-ad-banner .homepage-ad-media {
+            position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+            object-fit: contain !important; background: #fff !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption {
+            left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+            padding: 18px 20px !important; background: linear-gradient(transparent, rgba(0,55,27,.96)) !important;
+          }
+          .homepage-ad-banner .homepage-ad-caption h2 {
+            color: #ffe600 !important; font-size: 25px !important; font-weight: 900;
+            text-shadow: 0 2px 5px rgba(0,0,0,.35);
+          }
+          .homepage-ad-banner .homepage-ad-caption p { color: #fff !important; font-weight: 650; }
+        }
+        .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
+        .store-container { background: #f7faf7; }
+
       `}</style>
       {homepageAds.length > 0 ? (
         <section className="homepage-ad-banner" aria-label="Publicidad de la tienda" style={{ position: "relative", width: "100%", minHeight: 180, margin: "18px 0 28px", overflow: "hidden", borderRadius: 18, background: "#f4f7f4" }}>
@@ -473,7 +537,7 @@ export default function Home() {
 
 
       <footer className="store-footer">
-        <strong>Tienda Online</strong>
+        <strong>Mercado San Luis</strong>
         <p>Gracias por confiar en nosotros.</p>
       </footer>
     </main>
