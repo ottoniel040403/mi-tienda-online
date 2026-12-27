@@ -166,7 +166,7 @@ export default function Home() {
           />
           <div className="store-brand-copy">
             <h1>Mercado San Luis</h1>
-            <small>Tu tienda online en Cuba</small>
+            <small>Todo lo que necesitas</small>
           </div>
         </div>
 
