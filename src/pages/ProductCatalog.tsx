@@ -542,10 +542,46 @@ export default function ProductCatalog({
         fontFamily: "Arial, sans-serif"
       }}
     >
-      <div className="catalog-products-heading">
-        <div><h2>Nuestros productos</h2><p>Los más vendidos y en oferta.</p></div>
-        <button type="button" onClick={() => setShowCart(true)} className="catalog-cart-shortcut"><ShoppingCart size={17}/> Ver carrito ({cartCount})</button>
-      </div>
+      <header
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "15px",
+          flexWrap: "wrap",
+          marginBottom: "25px"
+        }}
+      >
+        <div>
+          <h1 style={{ margin: 0, fontSize: "28px" }}>
+            Nuestra tienda
+          </h1>
+
+          <p style={{ color: "#718074", marginTop: "7px" }}>
+            Encuentra todo lo que necesitas para tu hogar.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowCart(true)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "9px",
+            background: "#245c3b",
+            color: "white",
+            border: "none",
+            borderRadius: "12px",
+            padding: "13px 18px",
+            fontWeight: 700,
+            cursor: "pointer"
+          }}
+        >
+          <ShoppingCart size={20} />
+          Carrito ({cartCount})
+        </button>
+      </header>
 
       {!isSearchControlled && (
         <div
@@ -671,8 +707,8 @@ export default function ProductCatalog({
             style={{
               display: "grid",
               gridTemplateColumns:
-                "repeat(6, minmax(0, 1fr))",
-              gap: "10px"
+                "repeat(auto-fill, minmax(235px, 1fr))",
+              gap: "22px"
             }}
           >
             {filteredProducts.map((product) => (
@@ -681,8 +717,8 @@ export default function ProductCatalog({
                 className="shop-product-card"
                 style={{
                   border: "1px solid #dce9df",
-                  borderRadius: "16px",
-                  padding: "10px",
+                  borderRadius: "18px",
+                  padding: "16px",
                   background: "#ffffff",
                   boxShadow: "0 8px 24px rgba(0,75,39,.10)",
                   minWidth: 0,
@@ -692,7 +728,7 @@ export default function ProductCatalog({
               >
                 <div
                   style={{
-                    height: "145px",
+                    height: "220px",
                     display: "flex",
                     justifyContent: "center",
                     alignItems: "center",
@@ -736,7 +772,7 @@ export default function ProductCatalog({
                   </span>
                 )}
 
-                <h3 style={{ fontSize: "14px", margin: "5px 0" }}>
+                <h3 style={{ fontSize: "16px", margin: "5px 0" }}>
                   {product.name}
                 </h3>
 
@@ -753,7 +789,7 @@ export default function ProductCatalog({
 
                 <p
                   style={{
-                    fontSize: "20px",
+                    fontSize: "22px",
                     fontWeight: 800,
                     color: "#087638",
                     margin: "10px 0"
@@ -802,6 +838,19 @@ export default function ProductCatalog({
       )}
 
       <style>{`
+        #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(6,minmax(0,1fr)) !important; gap:12px !important; }
+        #catalogo-productos .shop-product-card { min-height:0 !important; padding:10px !important; border-radius:16px !important; box-shadow:0 3px 10px rgba(0,0,0,.10) !important; }
+        #catalogo-productos .shop-product-card > div:first-child { height:140px !important; border:0 !important; margin-bottom:8px !important; }
+        #catalogo-productos .shop-product-card h3 { font-size:14px !important; line-height:1.2 !important; }
+        #catalogo-productos .shop-product-card p { min-height:0 !important; margin:3px 0 !important; }
+        @media(max-width:1050px) { #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
+        @media(max-width:680px) {
+          #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px !important; }
+          #catalogo-productos .shop-product-card { padding:8px !important; }
+          #catalogo-productos .shop-product-card > div:first-child { height:125px !important; }
+          #catalogo-productos .shop-product-card h3 { font-size:12px !important; }
+        }
+
         @media (max-width: 600px) {
           #catalogo-productos > main { padding: 18px 12px 36px !important; }
           #catalogo-productos .shop-product-card { padding: 11px !important; }
@@ -814,25 +863,6 @@ export default function ProductCatalog({
           #catalogo-productos .shop-product-card > div:first-child { height: 155px !important; }
           #catalogo-productos .shop-product-card h3 { font-size: 14px !important; }
           #catalogo-productos .shop-product-card p { overflow-wrap: anywhere; }
-        }
-
-        .catalog-products-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 9px; }
-        .catalog-products-heading h2 { margin:0; color:#075c24; font-size:29px; font-weight:900; }
-        .catalog-products-heading p { margin:1px 0 0; color:#4b554e; }
-        .catalog-cart-shortcut { border:0; background:transparent; color:#087b2e; font-weight:800; display:flex; align-items:center; gap:6px; cursor:pointer; }
-        #catalogo-productos > main { max-width:1180px !important; padding:0 0 35px !important; }
-        #catalogo-productos .shop-product-card { border:1px solid #e0e6e1 !important; border-radius:16px !important; box-shadow:0 3px 9px rgba(0,0,0,.10) !important; min-height:0 !important; gap:0; }
-        #catalogo-productos .shop-product-card > div:first-child { height:145px !important; border:0 !important; margin-bottom:7px !important; }
-        #catalogo-productos .shop-product-card h3 { font-size:14px !important; line-height:1.2; }
-        #catalogo-productos .shop-product-card p { margin:3px 0 !important; }
-        @media(max-width:1050px) { #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
-        @media(max-width:700px) {
-          .catalog-products-heading h2 { font-size:23px; }
-          #catalogo-productos > main { padding:0 12px 30px !important; }
-          #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px !important; }
-          #catalogo-productos .shop-product-card { padding:8px !important; }
-          #catalogo-productos .shop-product-card > div:first-child { height:125px !important; }
-          #catalogo-productos .shop-product-card h3 { font-size:12px !important; }
         }
       `}</style>
 
