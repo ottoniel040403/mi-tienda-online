@@ -159,12 +159,13 @@ export default function Home() {
     <main className="store-container">
       <header className="store-header">
         <div className="logo-area">
-          <span className="logo-icon">T</span>
-
-          <div>
-            <h1>
-              Tienda <span>Online</span>
-            </h1>
+          <img
+            className="store-brand-logo"
+            src="/mercado-san-luis-logo.png"
+            alt="Mercado San Luis"
+          />
+          <div className="store-brand-copy">
+            <h1>Mercado San Luis</h1>
             <small>Todo lo que necesitas</small>
           </div>
         </div>
@@ -350,6 +351,16 @@ export default function Home() {
 
 
       <style>{`
+        .logo-area { display:flex; align-items:center; gap:12px; flex:0 0 auto; }
+        .store-brand-logo { display:block; width:78px; height:66px; object-fit:contain; flex:0 0 auto; }
+        .store-brand-copy h1 { margin:0; color:#064d20; font-size:25px; line-height:1.05; font-weight:900; letter-spacing:-.6px; }
+        .store-brand-copy small { display:block; margin-top:4px; color:#333; font-size:13px; }
+        @media (max-width:680px) {
+          .logo-area { gap:7px; }
+          .store-brand-logo { width:48px; height:46px; }
+          .store-brand-copy h1 { font-size:16px; letter-spacing:-.3px; }
+          .store-brand-copy small { font-size:9px; margin-top:2px; }
+        }
         .store-benefits-top {
           width: min(1280px, calc(100% - 40px));
           margin: 12px auto 18px;
@@ -526,7 +537,7 @@ export default function Home() {
 
 
       <footer className="store-footer">
-        <strong>Tienda Online</strong>
+        <strong>Mercado San Luis</strong>
         <p>Gracias por confiar en nosotros.</p>
       </footer>
     </main>
