@@ -1443,6 +1443,45 @@ export default function Admin() {
   })();
   const periodLabel = statsPeriod === "today" ? "Hoy" : statsPeriod === "week" ? "Últimos 7 días" : "Este mes";
 
+  const chartDays = Array.from({ length: statsPeriod === "today" ? 7 : statsPeriod === "week" ? 7 : Math.max(1, Math.min(30, now.getDate())) }, (_, index) => {
+    const date = new Date(now);
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (statsPeriod === "month" ? Math.max(1, Math.min(30, now.getDate())) - 1 - index : 6 - index));
+    const dayOrders = deliveredOrders.filter(order => {
+      const d = new Date(order.created_at.replace(" ", "T"));
+      return d.getFullYear() === date.getFullYear() && d.getMonth() === date.getMonth() && d.getDate() === date.getDate();
+    });
+    return {
+      label: statsPeriod === "today" ? date.toLocaleTimeString("es", { hour: "2-digit" }) : date.toLocaleDateString("es", { day: "numeric", month: "short" }),
+      value: dayOrders.reduce((sum, order) => sum + (order.subtotal_cents ?? 0), 0) / 100
+    };
+  });
+  const chartMax = Math.max(1, ...chartDays.map(day => day.value));
+  const chartPoints = chartDays.map((day, index) => `${chartDays.length < 2 ? 50 : 18 + index * (264 / (chartDays.length - 1))},${112 - (day.value / chartMax) * 94}`).join(" ");
+  const statusCounts = [
+    { label: "Entregados", count: deliveredOrders.length, color: "#16a34a" },
+    { label: "Pendientes", count: pendingOrders.length, color: "#eab308" },
+    { label: "Cancelados", count: periodOrders.filter(order => ["cancelled", "not_delivered"].includes(order.status)).length, color: "#dc2626" }
+  ];
+  const statusTotal = Math.max(1, statusCounts.reduce((sum, item) => sum + item.count, 0));
+  let statusCursor = 0;
+  const statusGradient = statusCounts.map(item => {
+    const start = statusCursor;
+    statusCursor += (item.count / statusTotal) * 100;
+    return `${item.color} ${start}% ${statusCursor}%`;
+  }).join(", ");
+  const categorySales = (() => {
+    const totals: Record<string, number> = {};
+    deliveredOrders.forEach(order => (order.items ?? []).forEach(item => {
+      const product = products.find(p => p.id === item.product_id);
+      const category = product?.category || "Otros";
+      totals[category] = (totals[category] || 0) + ((item.unit_price_cents || 0) * item.quantity) / 100;
+    }));
+    return Object.entries(totals).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 6);
+  })();
+  const recentPeriodOrders = [...periodOrders].sort((a, b) => new Date(b.created_at.replace(" ", "T")).getTime() - new Date(a.created_at.replace(" ", "T")).getTime()).slice(0, 5);
+
+
   function formatMovementDate(dateValue: string) {
     const date = new Date(dateValue.replace(" ", "T"));
 
@@ -2014,6 +2053,51 @@ export default function Admin() {
           margin-bottom: 13px;
         }
 
+
+        .admin-analytics-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
+        .admin-analytics-kpi { border:1px solid #dceee1; border-radius:15px; padding:17px; display:grid; gap:7px; min-width:0; background:#effcf1; }
+        .admin-analytics-kpi.customers { background:#fff8dc; border-color:#f7e9ae; }
+        .admin-analytics-kpi.products { background:#eaf6ff; border-color:#cde8fb; }
+        .admin-analytics-kpi.orders { background:#f5edff; border-color:#e5d6fb; }
+        .admin-analytics-kpi span { font-size:13px; font-weight:700; color:#284b35; }
+        .admin-analytics-kpi strong { font-size:clamp(21px,2.2vw,30px); color:#14532d; overflow-wrap:anywhere; }
+        .admin-analytics-kpi small { color:#587365; font-size:11px; }
+        .admin-analytics-grid { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(280px,1fr); gap:14px; }
+        .admin-analytics-panel { background:#fff; border:1px solid #e2e8e3; border-radius:15px; padding:17px; min-width:0; box-shadow:0 3px 12px rgba(20,83,45,.045); }
+        .admin-analytics-panel-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+        .admin-analytics-panel-head h3 { margin:0; color:#14532d; font-size:16px; }
+        .admin-analytics-panel-head span { color:#64756a; font-size:11px; white-space:nowrap; }
+        .admin-sales-chart { width:100%; height:165px; display:block; overflow:visible; }
+        .admin-chart-labels { display:flex; justify-content:space-between; gap:5px; color:#68766d; font-size:10px; }
+        .admin-status-layout { display:flex; align-items:center; justify-content:center; gap:18px; flex-wrap:wrap; }
+        .admin-status-donut { width:145px; height:145px; border-radius:50%; display:grid; place-items:center; flex-shrink:0; }
+        .admin-status-donut > div { width:88px; height:88px; border-radius:50%; background:#fff; display:grid; align-content:center; justify-items:center; }
+        .admin-status-donut strong { font-size:22px; color:#142b1d; }
+        .admin-status-donut small { color:#64756a; font-size:11px; }
+        .admin-status-legend { display:grid; gap:11px; }
+        .admin-status-legend > div { display:flex; align-items:center; gap:8px; font-size:12px; }
+        .admin-status-legend i { width:11px; height:11px; border-radius:3px; flex-shrink:0; }
+        .admin-status-legend span { display:flex; flex-direction:column; gap:2px; color:#53645a; }
+        .admin-status-legend b { color:#172b20; }
+        .admin-recent-orders { display:grid; }
+        .admin-recent-orders > div { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid #edf1ed; font-size:12px; }
+        .admin-recent-orders > div:last-child { border-bottom:0; }
+        .admin-recent-orders span { display:grid; gap:3px; min-width:0; }
+        .admin-recent-orders span small { color:#758078; overflow:hidden; text-overflow:ellipsis; }
+        .admin-recent-orders > div > strong { color:#14532d; white-space:nowrap; }
+        .admin-recent-orders em { font-style:normal; font-size:10px; font-weight:700; padding:5px 8px; border-radius:20px; white-space:nowrap; }
+        .admin-recent-orders em.done { color:#166534; background:#dcfce7; }
+        .admin-recent-orders em.pending { color:#946200; background:#fef3c7; }
+        .admin-recent-orders em.cancelled { color:#991b1b; background:#fee2e2; }
+        .admin-category-bars { display:grid; gap:13px; }
+        .admin-category-bars > div { display:grid; grid-template-columns:minmax(70px,.8fr) minmax(60px,1.2fr) auto; gap:9px; align-items:center; font-size:11px; }
+        .admin-category-bars > div > span { color:#354b3d; overflow-wrap:anywhere; }
+        .admin-category-bars > div > div { height:10px; background:#e5e7eb; border-radius:20px; overflow:hidden; }
+        .admin-category-bars i { display:block; height:100%; background:linear-gradient(90deg,#0b873d,#55c96e); border-radius:20px; }
+        .admin-category-bars b { color:#14532d; white-space:nowrap; }
+        @media (max-width: 1050px) { .admin-analytics-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .admin-analytics-grid { grid-template-columns:1fr; } }
+        @media (max-width: 520px) { .admin-analytics-kpis { gap:8px; } .admin-analytics-kpi { padding:12px; } .admin-analytics-kpi strong { font-size:20px; } .admin-analytics-panel { padding:13px; } .admin-status-layout { gap:12px; } .admin-status-donut { width:120px;height:120px; } .admin-status-donut > div { width:74px;height:74px; } .admin-recent-orders > div { grid-template-columns:minmax(0,1fr) auto; } .admin-recent-orders em { grid-column:2; } }
+
         @media (max-width: 850px) {
           .admin-main {
             margin-left: 0;
@@ -2361,6 +2445,45 @@ export default function Admin() {
                   { label: "Pedidos recibidos", value: periodOrders.length }
                 ].map(item => <div className="admin-stat-card" key={item.label}><p>{item.label}</p><strong>{item.value}</strong></div>)}
               </div>
+              <h3 className="admin-section-heading" style={{ marginTop: 24 }}>Resumen visual de la tienda</h3>
+
+            <div className="admin-analytics-kpis">
+              <article className="admin-analytics-kpi sales"><span>Ventas totales</span><strong>{formatMoney(totalSales)}</strong><small>{periodOrders.length} pedidos en {periodLabel.toLowerCase()}</small></article>
+              <article className="admin-analytics-kpi customers"><span>Clientes</span><strong>{new Set(periodOrders.map(order => order.customer_phone || order.customer_name)).size}</strong><small>Con pedidos en este período</small></article>
+              <article className="admin-analytics-kpi products"><span>Productos</span><strong>{activeProducts.length}</strong><small>Productos activos</small></article>
+              <article className="admin-analytics-kpi orders"><span>Pedidos</span><strong>{periodOrders.length}</strong><small>{deliveredOrders.length} entregados</small></article>
+            </div>
+            <div className="admin-analytics-grid">
+              <section className="admin-analytics-panel admin-analytics-sales">
+                <div className="admin-analytics-panel-head"><h3>Estadísticas de ventas</h3><span>{periodLabel}</span></div>
+                {deliveredOrders.length === 0 ? <p className="admin-muted">Todavía no hay ventas entregadas en este período para dibujar el gráfico.</p> : <>
+                  <svg viewBox="0 0 300 135" role="img" aria-label="Gráfico de ventas por día" className="admin-sales-chart">
+                    <defs><linearGradient id="adminSalesFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#22c55e" stopOpacity=".34"/><stop offset="100%" stopColor="#22c55e" stopOpacity=".02"/></linearGradient></defs>
+                    {[20, 50, 80, 110].map(y => <line key={y} x1="15" x2="285" y1={y} y2={y} stroke="#e5e7eb" strokeDasharray="3 4"/>)}
+                    <polygon points={`18,112 ${chartPoints} 282,112`} fill="url(#adminSalesFill)"/>
+                    <polyline points={chartPoints} fill="none" stroke="#159447" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                    {chartDays.map((day, index) => <circle key={`${day.label}-${index}`} cx={chartDays.length < 2 ? 150 : 18 + index * (264 / (chartDays.length - 1))} cy={112 - (day.value / chartMax) * 94} r="3.5" fill="#fff" stroke="#159447" strokeWidth="2"/>)}
+                  </svg>
+                  <div className="admin-chart-labels">{chartDays.filter((_, i) => i === 0 || i === chartDays.length - 1 || i % Math.ceil(chartDays.length / 5) === 0).map((day, i) => <span key={`${day.label}-${i}`}>{day.label}</span>)}</div>
+                </>}
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Estado de pedidos</h3><span>{periodOrders.length} pedidos</span></div>
+                <div className="admin-status-layout">
+                  <div className="admin-status-donut" style={{ background: `conic-gradient(${statusGradient})` }}><div><strong>{periodOrders.length}</strong><small>Pedidos</small></div></div>
+                  <div className="admin-status-legend">{statusCounts.map(item => <div key={item.label}><i style={{ background: item.color }}/><span>{item.label}<b>{item.count}</b></span></div>)}</div>
+                </div>
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Pedidos recientes</h3><span>Últimos 5</span></div>
+                {recentPeriodOrders.length === 0 ? <p className="admin-muted">Todavía no hay pedidos en este período.</p> : <div className="admin-recent-orders">{recentPeriodOrders.map(order => <div key={order.id}><span><b>#{order.order_number}</b><small>{order.customer_name}</small></span><strong>{formatMoney(order.total_cents)}</strong><em className={order.status === "delivered" ? "done" : ["cancelled", "not_delivered"].includes(order.status) ? "cancelled" : "pending"}>{order.status === "delivered" ? "Entregado" : ["cancelled", "not_delivered"].includes(order.status) ? "Cancelado" : "Pendiente"}</em></div>)}</div>}
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Ventas por categoría</h3><span>{formatMoney(totalSales)}</span></div>
+                {categorySales.length === 0 ? <p className="admin-muted">Todavía no hay ventas por categoría en este período.</p> : <div className="admin-category-bars">{categorySales.map(item => <div key={item.name}><span>{item.name}</span><div><i style={{ width: `${Math.max(3, totalSales ? item.value / (totalSales / 100) : 0)}%` }}/></div><b>{formatMoney(Math.round(item.value * 100))}</b></div>)}</div>}
+              </section>
+            </div>
+
               <h3 style={{ color: "#14532d", margin: "20px 0 10px", fontSize: "16px" }}>Productos más vendidos</h3>
               {topProducts.length === 0 ? <p className="admin-muted">Todavía no hay pedidos entregados en este periodo.</p> : (
                 <div style={{ display: "grid", gap: "8px" }}>
@@ -4182,94 +4305,55 @@ export default function Admin() {
           <section style={cardStyle}>
             <div className="admin-action-row">
               <div>
-                <h2 className="admin-section-heading">
-                  Reportes y estadísticas
-                </h2>
-                <p className="admin-muted">
-                  Consulta las ventas, los costes, las ganancias y los productos más vendidos.
-                </p>
+                <h2 className="admin-section-heading">Reportes de la tienda</h2>
+                <p className="admin-muted">Estadísticas y rendimiento de Mercado San Luis.</p>
               </div>
-
-              <select
-                aria-label="Periodo del reporte"
-                value={statsPeriod}
-                onChange={event =>
-                  setStatsPeriod(event.target.value as "today" | "week" | "month")
-                }
-                style={{
-                  ...inputStyle,
-                  width: "auto",
-                  minWidth: "150px",
-                  marginTop: 0
-                }}
-              >
-                <option value="today">Hoy</option>
-                <option value="week">Últimos 7 días</option>
-                <option value="month">Este mes</option>
+              <select aria-label="Periodo del reporte" value={statsPeriod}
+                onChange={event => setStatsPeriod(event.target.value as "today" | "week" | "month")}
+                style={{ ...inputStyle, width: "auto", minWidth: "150px", marginTop: 0 }}>
+                <option value="today">Hoy</option><option value="week">Últimos 7 días</option><option value="month">Este mes</option>
               </select>
             </div>
 
-            <div className="admin-stat-grid" style={{ marginTop: "18px" }}>
-              {[
-                { label: "Ventas realizadas", value: formatMoney(totalSales) },
-                { label: "Pedidos entregados", value: deliveredOrders.length },
-                { label: "Pedidos pendientes", value: pendingOrders.length },
-                { label: "Costes estimados", value: formatMoney(estimatedCosts) },
-                { label: "Ganancia estimada", value: formatMoney(estimatedProfit) },
-                { label: "Pedidos recibidos", value: periodOrders.length }
-              ].map(item => (
-                <div className="admin-stat-card" key={item.label}>
-                  <p>{item.label}</p>
-                  <strong>{item.value}</strong>
+            <div className="admin-analytics-kpis">
+              <article className="admin-analytics-kpi sales"><span>Ventas totales</span><strong>{formatMoney(totalSales)}</strong><small>{periodOrders.length} pedidos en {periodLabel.toLowerCase()}</small></article>
+              <article className="admin-analytics-kpi customers"><span>Clientes</span><strong>{new Set(periodOrders.map(order => order.customer_phone || order.customer_name)).size}</strong><small>Con pedidos en este período</small></article>
+              <article className="admin-analytics-kpi products"><span>Productos</span><strong>{activeProducts.length}</strong><small>Productos activos</small></article>
+              <article className="admin-analytics-kpi orders"><span>Pedidos</span><strong>{periodOrders.length}</strong><small>{deliveredOrders.length} entregados</small></article>
+            </div>
+            <div className="admin-analytics-grid">
+              <section className="admin-analytics-panel admin-analytics-sales">
+                <div className="admin-analytics-panel-head"><h3>Estadísticas de ventas</h3><span>{periodLabel}</span></div>
+                {deliveredOrders.length === 0 ? <p className="admin-muted">Todavía no hay ventas entregadas en este período para dibujar el gráfico.</p> : <>
+                  <svg viewBox="0 0 300 135" role="img" aria-label="Gráfico de ventas por día" className="admin-sales-chart">
+                    <defs><linearGradient id="adminSalesFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#22c55e" stopOpacity=".34"/><stop offset="100%" stopColor="#22c55e" stopOpacity=".02"/></linearGradient></defs>
+                    {[20, 50, 80, 110].map(y => <line key={y} x1="15" x2="285" y1={y} y2={y} stroke="#e5e7eb" strokeDasharray="3 4"/>)}
+                    <polygon points={`18,112 ${chartPoints} 282,112`} fill="url(#adminSalesFill)"/>
+                    <polyline points={chartPoints} fill="none" stroke="#159447" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+                    {chartDays.map((day, index) => <circle key={`${day.label}-${index}`} cx={chartDays.length < 2 ? 150 : 18 + index * (264 / (chartDays.length - 1))} cy={112 - (day.value / chartMax) * 94} r="3.5" fill="#fff" stroke="#159447" strokeWidth="2"/>)}
+                  </svg>
+                  <div className="admin-chart-labels">{chartDays.filter((_, i) => i === 0 || i === chartDays.length - 1 || i % Math.ceil(chartDays.length / 5) === 0).map((day, i) => <span key={`${day.label}-${i}`}>{day.label}</span>)}</div>
+                </>}
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Estado de pedidos</h3><span>{periodOrders.length} pedidos</span></div>
+                <div className="admin-status-layout">
+                  <div className="admin-status-donut" style={{ background: `conic-gradient(${statusGradient})` }}><div><strong>{periodOrders.length}</strong><small>Pedidos</small></div></div>
+                  <div className="admin-status-legend">{statusCounts.map(item => <div key={item.label}><i style={{ background: item.color }}/><span>{item.label}<b>{item.count}</b></span></div>)}</div>
                 </div>
-              ))}
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Pedidos recientes</h3><span>Últimos 5</span></div>
+                {recentPeriodOrders.length === 0 ? <p className="admin-muted">Todavía no hay pedidos en este período.</p> : <div className="admin-recent-orders">{recentPeriodOrders.map(order => <div key={order.id}><span><b>#{order.order_number}</b><small>{order.customer_name}</small></span><strong>{formatMoney(order.total_cents)}</strong><em className={order.status === "delivered" ? "done" : ["cancelled", "not_delivered"].includes(order.status) ? "cancelled" : "pending"}>{order.status === "delivered" ? "Entregado" : ["cancelled", "not_delivered"].includes(order.status) ? "Cancelado" : "Pendiente"}</em></div>)}</div>}
+              </section>
+              <section className="admin-analytics-panel">
+                <div className="admin-analytics-panel-head"><h3>Ventas por categoría</h3><span>{formatMoney(totalSales)}</span></div>
+                {categorySales.length === 0 ? <p className="admin-muted">Todavía no hay ventas por categoría en este período.</p> : <div className="admin-category-bars">{categorySales.map(item => <div key={item.name}><span>{item.name}</span><div><i style={{ width: `${Math.max(3, totalSales ? item.value / (totalSales / 100) : 0)}%` }}/></div><b>{formatMoney(Math.round(item.value * 100))}</b></div>)}</div>}
+              </section>
             </div>
 
-            <h3 style={{
-              color: "#14532d",
-              margin: "24px 0 12px",
-              fontSize: "16px"
-            }}>
-              Productos más vendidos
-            </h3>
-
-            {topProducts.length === 0 ? (
-              <p className="admin-muted">
-                Todavía no hay pedidos entregados en este periodo.
-              </p>
-            ) : (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {topProducts.map((item, index) => (
-                  <div
-                    key={item.name}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      gap: "12px",
-                      padding: "10px 12px",
-                      background: "#f9fafb",
-                      border: "1px solid #e5e7eb",
-                      borderRadius: "9px"
-                    }}
-                  >
-                    <span>{index + 1}. {item.name}</span>
-                    <strong style={{
-                      color: "#166534",
-                      whiteSpace: "nowrap"
-                    }}>
-                      {item.quantity} vendidos
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <p className="admin-muted" style={{
-              marginTop: "16px",
-              fontSize: "12px"
-            }}>
-              Los costes y la ganancia son estimados usando el coste actual
-              de cada producto. No incluyen gastos generales ni reparto.
+            <p className="admin-muted" style={{ marginTop: 14, fontSize: 11 }}>
+              Las estadísticas se calculan con los pedidos registrados. Las ventas corresponden a pedidos entregados; los costes y ganancias son estimados con el coste actual de los productos.
             </p>
           </section>
         )}
