@@ -3,8 +3,9 @@ import {
   ShoppingCart,
   Search,
   Menu,
-  Clock,
+  Truck,
   ShieldCheck,
+  Percent,
   X,
   Settings
 } from "lucide-react";
@@ -18,6 +19,8 @@ const categories = [
   "Aseo personal",
   "Productos de limpieza",
   "Productos para el hogar",
+  "Frutas y Verduras",
+  "Carnes",
   "Otros productos"
 ];
 
@@ -29,6 +32,9 @@ export default function Home() {
 
   const [walletPhone, setWalletPhone] = useState("");
   const [walletPin, setWalletPin] = useState("");
+  const [walletName, setWalletName] = useState("");
+  const [walletRequestLoading, setWalletRequestLoading] = useState(false);
+  const [walletRequestMessage, setWalletRequestMessage] = useState("");
   const [walletData, setWalletData] = useState<{
     customerName: string;
     balanceCents: number;
@@ -79,6 +85,35 @@ export default function Home() {
       hour: "2-digit", minute: "2-digit", second: "2-digit",
       hour12: false
     });
+  }
+
+  async function requestWalletCreation() {
+    setWalletRequestMessage("");
+    const cleanPhone = walletPhone.replace(/\D/g, "");
+    if (walletName.trim().length < 2 || cleanPhone.length < 7 || !/^\d{6}$/.test(walletPin)) {
+      setWalletRequestMessage("Introduce tu nombre, un móvil válido y un PIN de 6 dígitos.");
+      return;
+    }
+    setWalletRequestLoading(true);
+    try {
+      const response = await fetch("/api/customer/wallet-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerName: walletName.trim(), phone: walletPhone, pin: walletPin })
+      });
+      const data = await response.json() as { success?: boolean; message?: string; error?: string; whatsapp?: string; requestId?: number };
+      if (!response.ok || !data.success) throw new Error(data.message || data.error || "No se pudo enviar la solicitud.");
+      setWalletRequestMessage(data.message || "Solicitud enviada. La tienda debe aprobar tu cuenta.");
+      if (data.whatsapp) {
+        const digits = data.whatsapp.replace(/\D/g, "");
+        const message = `Solicitud de creación de billetera #${data.requestId}\nNombre: ${walletName.trim()}\nTeléfono del cliente: ${walletPhone}\nEl cliente solicita aprobación manual de su billetera de recompensas.`;
+        window.location.href = `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+      }
+    } catch (error) {
+      setWalletRequestMessage(error instanceof Error ? error.message : "Error enviando la solicitud.");
+    } finally {
+      setWalletRequestLoading(false);
+    }
   }
 
   async function checkCustomerWallet() {
@@ -147,13 +182,21 @@ export default function Home() {
     <main className="store-container">
       <header className="store-header">
         <div className="logo-area">
-          <span className="logo-icon">T</span>
-
-          <div>
-            <h1>
-              Tienda <span>Online</span>
-            </h1>
+          <img
+            className="store-brand-logo"
+            src="/mercado-san-luis-logo.png"
+            alt="Mercado San Luis"
+          />
+          <div className="store-brand-copy">
+            <h1>Mercado San Luis</h1>
             <small>Todo lo que necesitas</small>
+          </div>
+        </div>
+
+        <div className="catalog-controls header-search-controls">
+          <div className="search-box">
+            <Search size={20} />
+            <input type="search" placeholder="¿Qué producto estás buscando?" aria-label="Buscar productos" value={search} onChange={(event) => setSearch(event.target.value)} />
           </div>
         </div>
 
@@ -261,6 +304,24 @@ export default function Home() {
           </button>
         </div>
       </header>
+
+      <section className="store-benefits-top" aria-label="Ventajas de la tienda">
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Truck size={27} /></span>
+          <div><strong>Entrega el mismo día</strong><small>Recibe tu pedido en horas.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><ShieldCheck size={27} /></span>
+          <div><strong>Pago al recibir</strong><small>Paga en efectivo cuando llegue.</small></div>
+        </div>
+        <div className="store-benefit-separator" aria-hidden="true" />
+        <div className="store-benefit-item">
+          <span className="store-benefit-icon"><Percent size={27} /></span>
+          <div><strong>Ofertas especiales</strong><small>Descuentos todos los días.</small></div>
+        </div>
+      </section>
+
       {accountOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="customer-account-title"
           style={{position:"fixed",inset:0,zIndex:10000,background:"rgba(15,23,42,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:"18px",overflowY:"auto"}}
@@ -276,6 +337,14 @@ export default function Home() {
               <input id="wallet-phone" type="tel" value={walletPhone} onChange={e=>setWalletPhone(e.target.value)} placeholder="Introduce tu teléfono" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"15px",boxSizing:"border-box"}}/>
               <label htmlFor="wallet-pin" style={{display:"block",fontWeight:600,marginBottom:"6px"}}>PIN de 6 dígitos</label>
               <input id="wallet-pin" type="password" inputMode="numeric" maxLength={6} value={walletPin} onChange={e=>setWalletPin(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="••••••" autoComplete="off" style={{width:"100%",padding:"13px",border:"1px solid #d1d5db",borderRadius:"9px",marginBottom:"14px",boxSizing:"border-box"}}/>
+              <div style={{ margin: "4px 0 16px", padding: "15px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px" }}>
+                <h3 style={{ margin: "0 0 7px", color: "#166534" }}>¿No tienes cuenta? Créala aquí</h3>
+                <p style={{ margin: "0 0 12px", color: "#475569", fontSize: "13px" }}>Completa tu nombre, teléfono y PIN. La tienda revisará y aprobará tu solicitud antes de activar la cuenta.</p>
+                <label htmlFor="wallet-register-name" style={{ display: "block", fontWeight: 600, marginBottom: "6px" }}>Nombre completo</label>
+                <input id="wallet-register-name" value={walletName} onChange={e => setWalletName(e.target.value)} placeholder="Tu nombre completo" autoComplete="name" style={{ width: "100%", padding: "12px", border: "1px solid #d1d5db", borderRadius: "9px", marginBottom: "10px", boxSizing: "border-box" }} />
+                <button type="button" onClick={requestWalletCreation} disabled={walletRequestLoading} style={{ width: "100%", padding: "12px", background: "#fff", color: "#166534", border: "1px solid #16a34a", borderRadius: "9px", fontWeight: 700, cursor: "pointer", opacity: walletRequestLoading ? 0.7 : 1 }}>{walletRequestLoading ? "Enviando solicitud..." : "Crear cuenta / Solicitar aprobación"}</button>
+                {walletRequestMessage && <p role="status" style={{ color: "#166534", background: "#fff", padding: "10px", borderRadius: "8px", fontSize: "13px", margin: "10px 0 0" }}>{walletRequestMessage}</p>}
+              </div>
               <button type="button" onClick={checkCustomerWallet} disabled={walletLoading||!walletPhone.trim()||!/^\d{6}$/.test(walletPin)} style={{width:"100%",padding:"14px",background:"#16803d",color:"#fff",border:0,borderRadius:"9px",fontWeight:700,cursor:"pointer",opacity:walletLoading?0.7:1}}>{walletLoading?"Consultando cuenta...":"Entrar a mi cuenta"}</button>
               {walletError&&<p role="alert" style={{color:"#b91c1c",background:"#fef2f2",padding:"12px",borderRadius:"8px"}}>{walletError}</p>}
               {walletData&&<div style={{marginTop:"20px",display:"grid",gap:"14px"}}>
@@ -304,43 +373,116 @@ export default function Home() {
       )}
 
 
-      <section className="catalog-controls">
-        <div className="search-box">
-          <Search size={20} />
 
-          <input
-            type="search"
-            placeholder="¿Qué producto estás buscando?"
-            aria-label="Buscar productos"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-      </section>
+      <style>{`
+        .logo-area { display:flex; align-items:center; gap:12px; flex:0 0 auto; }
+        .store-brand-logo { display:block; width:78px; height:66px; object-fit:contain; flex:0 0 auto; }
+        .store-brand-copy h1 { margin:0; color:#064d20; font-size:25px; line-height:1.05; font-weight:900; letter-spacing:-.6px; }
+        .store-brand-copy small { display:block; margin-top:4px; color:#333; font-size:13px; }
+        @media (max-width:680px) {
+          .logo-area { gap:7px; }
+          .store-brand-logo { width:48px; height:46px; }
+          .store-brand-copy h1 { font-size:16px; letter-spacing:-.3px; }
+          .store-brand-copy small { font-size:9px; margin-top:2px; }
+        }
+        .store-benefits-top {
+          width: min(1280px, calc(100% - 40px));
+          margin: 12px auto 18px;
+          padding: 12px 18px;
+          display: grid;
+          grid-template-columns: 1fr auto 1fr auto 1fr;
+          align-items: center;
+          gap: 18px;
+          box-sizing: border-box;
+          border: 1px solid #b7e4c0;
+          border-radius: 18px;
+          background: linear-gradient(100deg, #e2f9e8, #d2f3dc);
+          color: #064b25;
+          box-shadow: 0 4px 14px rgba(22, 101, 52, .07);
+        }
+        .store-benefit-item { display: flex; align-items: center; justify-content: center; gap: 12px; min-width: 0; }
+        .store-benefit-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 14px; color: #00852f; background: #fff; box-shadow: 0 2px 8px rgba(22, 101, 52, .10); }
+        .store-benefit-item strong { display: block; font-size: 15px; line-height: 1.2; font-weight: 800; }
+        .store-benefit-item small { display: block; margin-top: 4px; color: #486653; font-size: 12px; line-height: 1.3; }
+        .store-benefit-separator { width: 1px; height: 38px; background: #9dccaa; }
+        @media (max-width: 680px) {
+          .store-benefits-top { width: calc(100% - 28px); margin: 10px auto 14px; padding: 10px 8px; gap: 5px; border-radius: 14px; }
+          .store-benefit-item { flex-direction: column; text-align: center; gap: 5px; }
+          .store-benefit-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 11px; }
+          .store-benefit-icon svg { width: 22px; height: 22px; }
+          .store-benefit-item strong { font-size: 10px; line-height: 1.15; }
+          .store-benefit-item small { font-size: 9px; line-height: 1.2; margin-top: 3px; }
+          .store-benefit-separator { height: 48px; }
+        }
+        @media (min-width: 681px) and (max-width: 900px) {
+          .store-benefits-top { gap: 9px; padding: 10px; }
+          .store-benefit-item { gap: 7px; }
+          .store-benefit-item strong { font-size: 12px; }
+          .store-benefit-item small { font-size: 10px; }
+          .store-benefit-icon { width: 40px; height: 40px; flex-basis: 40px; }
+        }
+        .store-header { display:flex; align-items:center; gap:28px; }
+        .header-search-controls { flex:1 1 480px; max-width:560px; margin:0 auto; }
+        .header-search-controls .search-box { width:100%; }
+        .hero-section {
+          width: min(1280px, calc(100% - 40px)); min-height: 310px; margin: 22px auto 42px;
+          padding: 42px 54px; box-sizing: border-box; display:flex; align-items:center; justify-content:space-between;
+          gap:28px; overflow:hidden; border-radius:24px; color:#fff;
+          background:linear-gradient(112deg,#006b35 0%,#078443 58%,#0a8e49 100%);
+          box-shadow:0 14px 32px rgba(0,92,43,.18);
+        }
+        .hero-content { flex:1 1 62%; max-width:700px; position:relative; z-index:1; }
+        .hero-label { display:inline-block; padding:9px 15px; border-radius:999px; color:#17633b; background:#d9f4df; font-size:12px; font-weight:850; letter-spacing:1.2px; }
+        .hero-content h2 { margin:20px 0 14px; max-width:680px; color:#ffe600; font-size:clamp(34px,4vw,54px); line-height:1.08; font-weight:900; letter-spacing:-1.2px; }
+        .hero-content p { margin:0; color:rgba(255,255,255,.78); font-size:17px; line-height:1.6; }
+        .hero-button { display:inline-flex; align-items:center; justify-content:center; margin-top:24px; padding:15px 22px; border:0; border-radius:13px; color:#fff; background:#16834a; box-shadow:0 5px 14px rgba(0,0,0,.14); font-size:15px; font-weight:800; text-decoration:none; cursor:pointer; }
+        .hero-button:hover { background:#11934f; transform:translateY(-1px); }
+        .hero-image { flex:0 0 30%; display:flex; align-items:center; justify-content:center; font-size:clamp(90px,12vw,150px); line-height:1; filter:drop-shadow(0 12px 12px rgba(0,0,0,.14)); }
+        @media(max-width:760px) {
+          .store-header { flex-wrap:wrap; gap:8px; }
+          .header-search-controls { order:3; flex:1 0 100%; max-width:none; margin:8px 0 0; }
+          .hero-section { width:calc(100% - 56px); min-height:405px; margin:18px auto 42px; padding:28px 30px 30px; border-radius:25px; align-items:flex-start; position:relative; }
+          .hero-content { max-width:100%; flex:1 1 100%; }
+          .hero-label { padding:9px 13px; font-size:11px; letter-spacing:1px; }
+          .hero-content h2 { max-width:310px; margin:18px 0 16px; font-size:clamp(30px,7.2vw,38px); line-height:1.12; letter-spacing:-.8px; }
+          .hero-content p { max-width:290px; font-size:16px; line-height:1.65; color:rgba(255,255,255,.58); }
+          .hero-button { margin-top:24px; padding:16px 21px; font-size:15px; }
+          .hero-image { position:absolute; right:22px; top:135px; width:100px; height:130px; font-size:82px; }
+        }
+        .catalog-section { max-width: 1280px; margin-left: auto; margin-right: auto; }
+        .category-list { display:grid !important; grid-template-columns:repeat(9,minmax(0,1fr)); gap:10px !important; margin-top:14px; }
+        .category-button { min-height:92px !important; padding:10px 6px !important; border:1px solid #e1e8e2 !important; border-radius:16px !important; background:#fff !important; color:#111 !important; box-shadow:0 3px 8px rgba(0,0,0,.09) !important; display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:7px; font-size:12px !important; font-weight:750 !important; white-space:normal !important; text-align:center; }
+        .category-button::before { display:block; font-size:27px; line-height:1; }
+        .category-button:nth-child(1)::before { content:"▦"; color:#087638; font-size:32px; }
+        .category-button:nth-child(2)::before { content:"🧺"; }
+        .category-button:nth-child(3)::before { content:"🍾"; }
+        .category-button:nth-child(4)::before { content:"🧴"; }
+        .category-button:nth-child(5)::before { content:"🧽"; }
+        .category-button:nth-child(6)::before { content:"🧻"; }
+        .category-button:nth-child(7)::before { content:"🍌"; }
+        .category-button:nth-child(8)::before { content:"🥩"; }
+        .category-button:nth-child(9)::before { content:"▦"; color:#087638; font-size:32px; }
+        .category-button.active { background:#087638 !important; color:#fff !important; border-color:#087638 !important; }
+        .category-button.active::before { color:#fff !important; }
+        @media(max-width:900px) { .category-list { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+        @media(max-width:600px) { .category-list { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px !important; } .category-button { min-height:82px !important; font-size:11px !important; } }
+        .store-container { background: #f7faf7; }
 
-      <section className="hero-section">
+      `}</style>
+      <section className="hero-section" aria-label="Bienvenido a Mercado San Luis">
         <div className="hero-content">
-          <span className="hero-label">
-            TU TIENDA DE CONFIANZA
-          </span>
-
-          <h2>
-            Todo lo que necesitas, en un solo lugar.
-          </h2>
-
-          <p>
-            Alimentos, bebidas, limpieza y productos
-            para tu hogar.
-          </p>
-
-          <a href="#categorias" className="hero-button">
+          <span className="hero-label">TU TIENDA DE CONFIANZA</span>
+          <h2>Todo lo que necesitas, en un solo lugar.</h2>
+          <p>Alimentos, bebidas, limpieza y productos para tu hogar.</p>
+          <button
+            type="button"
+            className="hero-button"
+            onClick={() => document.getElementById("catalogo-productos")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
             Explorar productos
-          </a>
+          </button>
         </div>
-
-        <div className="hero-image" aria-hidden="true">
-          🛍️
-        </div>
+        <div className="hero-image" aria-hidden="true">🛍️</div>
       </section>
 
       <section id="categorias" className="catalog-section">
@@ -386,28 +528,9 @@ export default function Home() {
         />
       </div>
 
-     <section className="benefits">
-        <div className="benefit">
-          <Clock size={28} />
-
-          <div>
-            <strong>Pedidos fáciles</strong>
-            <small>Reserva tus productos en minutos.</small>
-          </div>
-        </div>
-
-        <div className="benefit">
-          <ShieldCheck size={28} />
-
-          <div>
-            <strong>Pago al recibir</strong>
-            <small>Paga en efectivo cuando llegue.</small>
-          </div>
-        </div>
-      </section>
 
       <footer className="store-footer">
-        <strong>Tienda Online</strong>
+        <strong>Mercado San Luis</strong>
         <p>Gracias por confiar en nosotros.</p>
       </footer>
     </main>

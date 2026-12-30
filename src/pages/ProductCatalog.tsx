@@ -127,6 +127,7 @@ export default function ProductCatalog({
   const [localSearch, setLocalSearch] = useState("");
 
   const [showCart, setShowCart] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showCheckout, setShowCheckout] = useState(false);
 
   const [reservation, setReservation] =
@@ -707,31 +708,47 @@ export default function ProductCatalog({
             style={{
               display: "grid",
               gridTemplateColumns:
-                "repeat(auto-fill, minmax(155px, 1fr))",
-              gap: "16px"
+                "repeat(auto-fill, minmax(235px, 1fr))",
+              gap: "22px"
             }}
           >
             {filteredProducts.map((product) => (
               <article
                 key={product.id}
+                className="shop-product-card"
+                role="button"
+                tabIndex={0}
+                aria-label={`Ver detalles de ${product.name}`}
+                onClick={() => setSelectedProduct(product)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelectedProduct(product);
+                  }
+                }}
                 style={{
-                  border: "1px solid #e4eae5",
-                  borderRadius: "15px",
-                  padding: "15px",
-                  background: "white",
-                  boxShadow: "0 3px 12px rgba(0,0,0,0.04)"
+                  cursor: "pointer",
+                  border: "1px solid #dce9df",
+                  borderRadius: "18px",
+                  padding: "16px",
+                  background: "#ffffff",
+                  boxShadow: "0 8px 24px rgba(0,75,39,.10)",
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: "column"
                 }}
               >
                 <div
                   style={{
-                    height: "115px",
+                    height: "220px",
                     display: "flex",
                     justifyContent: "center",
                     alignItems: "center",
-                    background: "#f3f7f3",
-                    borderRadius: "11px",
+                    background: "#ffffff",
+                    border: "1px solid #edf2ed",
+                    borderRadius: "13px",
                     overflow: "hidden",
-                    fontSize: "55px",
+                    fontSize: "14px",
                     marginBottom: "13px"
                   }}
                 >
@@ -747,7 +764,7 @@ export default function ProductCatalog({
                       }}
                     />
                   ) : (
-                    product.emoji
+                    <span style={{ color: "#718074", fontWeight: 600 }}>Foto del producto</span>
                   )}
                 </div>
 
@@ -784,9 +801,9 @@ export default function ProductCatalog({
 
                 <p
                   style={{
-                    fontSize: "19px",
-                    fontWeight: 700,
-                    color: "#245c3b",
+                    fontSize: "22px",
+                    fontWeight: 800,
+                    color: "#087638",
                     margin: "10px 0"
                   }}
                 >
@@ -799,7 +816,10 @@ export default function ProductCatalog({
 
                 <button
                   type="button"
-                  onClick={() => addToCart(product)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    addToCart(product);
+                  }}
                   disabled={product.stock <= 0}
                   style={{
                     width: "100%",
@@ -810,7 +830,7 @@ export default function ProductCatalog({
                     padding: "11px",
                     border: "none",
                     borderRadius: "9px",
-                    background: "#245c3b",
+                    background: "#087638",
                     color: "white",
                     fontWeight: 700,
                     cursor: product.stock <= 0 ? "not-allowed" : "pointer",
@@ -830,6 +850,254 @@ export default function ProductCatalog({
             </p>
           )}
         </>
+      )}
+
+      <style>{`
+        @media (max-width: 620px) {
+          #catalogo-productos [aria-labelledby="product-detail-title"] > div:nth-of-type(2) {
+            grid-template-columns: 1fr !important;
+          }
+          #catalogo-productos [aria-labelledby="product-detail-title"] > div:nth-of-type(2) > div:first-child {
+            min-height: 190px !important;
+          }
+          #catalogo-productos [aria-labelledby="product-detail-title"] img {
+            height: 190px !important;
+          }
+        }
+        #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(6,minmax(0,1fr)) !important; gap:12px !important; }
+        #catalogo-productos .shop-product-card { min-height:0 !important; padding:10px !important; border-radius:16px !important; box-shadow:0 3px 10px rgba(0,0,0,.10) !important; }
+        #catalogo-productos .shop-product-card > div:first-child { height:150px !important; border:0 !important; margin-bottom:8px !important; }
+        #catalogo-productos .shop-product-card h3 { font-size:14px !important; line-height:1.2 !important; font-weight:750 !important; }
+        #catalogo-productos .shop-product-card p { min-height:0 !important; margin:3px 0 !important; }
+        @media(max-width:1050px) { #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(4,minmax(0,1fr)) !important; } }
+        @media(max-width:680px) {
+          #catalogo-productos > main > div[style*="grid"] { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px !important; }
+          #catalogo-productos .shop-product-card { padding:8px !important; }
+          #catalogo-productos .shop-product-card > div:first-child { height:125px !important; }
+          #catalogo-productos .shop-product-card h3 { font-size:12px !important; }
+        }
+
+        @media (max-width: 600px) {
+          #catalogo-productos > main { padding: 18px 12px 36px !important; }
+          #catalogo-productos .shop-product-card { padding: 11px !important; }
+          #catalogo-productos .shop-product-card img { object-fit: contain !important; }
+        }
+        @media (min-width: 900px) {
+          #catalogo-productos .shop-product-card { min-height: 0 !important; }
+          #catalogo-productos .shop-product-card > div:first-child { height: 135px !important; }
+        }
+        @media (max-width: 600px) {
+          #catalogo-productos .shop-product-card > div:first-child { height: 135px !important; }
+          #catalogo-productos .shop-product-card h3 { font-size: 14px !important; }
+          #catalogo-productos .shop-product-card p { overflow-wrap: anywhere; }
+        }
+      `}</style>
+
+      {selectedProduct && (
+        <div
+          role="presentation"
+          onClick={() => setSelectedProduct(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1100,
+            background: "rgba(12, 35, 22, .62)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "18px",
+            overflowY: "auto"
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-detail-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(100%, 760px)",
+              maxHeight: "min(90vh, 820px)",
+              overflowY: "auto",
+              background: "#ffffff",
+              border: "1px solid #dce9df",
+              borderRadius: "18px",
+              boxShadow: "0 18px 55px rgba(0,0,0,.24)",
+              padding: "clamp(16px, 3vw, 26px)",
+              boxSizing: "border-box",
+              color: "#26352b"
+            }}
+          >
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+              marginBottom: "16px"
+            }}>
+              <span style={{
+                color: "#087638",
+                fontSize: "12px",
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: ".5px"
+              }}>
+                Detalles del producto
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedProduct(null)}
+                aria-label="Cerrar detalles del producto"
+                style={{
+                  width: "36px",
+                  height: "36px",
+                  border: "1px solid #dce4dd",
+                  borderRadius: "50%",
+                  background: "#ffffff",
+                  color: "#245c3b",
+                  fontSize: "23px",
+                  lineHeight: 1,
+                  cursor: "pointer"
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.1fr)",
+              gap: "clamp(16px, 3vw, 28px)",
+              alignItems: "start"
+            }}>
+              <div style={{
+                minHeight: "260px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: "1px solid #edf2ed",
+                borderRadius: "14px",
+                background: "#ffffff",
+                overflow: "hidden"
+              }}>
+                {selectedProduct.imageUrl ? (
+                  <img
+                    src={selectedProduct.imageUrl}
+                    alt={selectedProduct.name}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      height: "260px",
+                      objectFit: "contain"
+                    }}
+                  />
+                ) : (
+                  <span style={{ color: "#718074", fontWeight: 600 }}>
+                    {selectedProduct.emoji} Foto del producto
+                  </span>
+                )}
+              </div>
+
+              <div style={{ minWidth: 0 }}>
+                {selectedProduct.featured && (
+                  <span style={{
+                    display: "inline-block",
+                    color: "#8a641c",
+                    background: "#fff3d5",
+                    padding: "5px 10px",
+                    borderRadius: "20px",
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    marginBottom: "9px"
+                  }}>
+                    Producto destacado
+                  </span>
+                )}
+                <h2 id="product-detail-title" style={{
+                  margin: "0 0 10px",
+                  color: "#14532d",
+                  fontSize: "clamp(21px, 3vw, 28px)",
+                  lineHeight: 1.2
+                }}>
+                  {selectedProduct.name}
+                </h2>
+                <p style={{
+                  margin: "0 0 16px",
+                  color: "#087638",
+                  fontSize: "26px",
+                  fontWeight: 800
+                }}>
+                  {formatPrice(selectedProduct.price)}
+                </p>
+
+                <div style={{
+                  borderTop: "1px solid #e7eee8",
+                  borderBottom: "1px solid #e7eee8",
+                  padding: "13px 0",
+                  display: "grid",
+                  gap: "11px"
+                }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
+                    <strong style={{ color: "#52665a", fontSize: "13px" }}>Categoría</strong>
+                    <span style={{ color: "#26352b", fontSize: "13px", textAlign: "right" }}>{selectedProduct.category}</span>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: "12px" }}>
+                    <strong style={{ color: "#52665a", fontSize: "13px" }}>Disponibilidad</strong>
+                    <span style={{
+                      color: selectedProduct.stock > 0 ? "#087638" : "#b33b3b",
+                      fontSize: "13px",
+                      fontWeight: 700,
+                      textAlign: "right"
+                    }}>
+                      {selectedProduct.stock > 0 ? `${selectedProduct.stock} unidades` : "Agotado"}
+                    </span>
+                  </div>
+                </div>
+
+                <h3 style={{ margin: "17px 0 7px", color: "#14532d", fontSize: "15px" }}>
+                  Descripción y características
+                </h3>
+                <p style={{
+                  margin: 0,
+                  color: "#64756a",
+                  fontSize: "14px",
+                  lineHeight: 1.65,
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere"
+                }}>
+                  {selectedProduct.description.trim() || "Este producto todavía no tiene una descripción detallada."}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    addToCart(selectedProduct);
+                    if (selectedProduct.stock > 0) setSelectedProduct(null);
+                  }}
+                  disabled={selectedProduct.stock <= 0}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    gap: "8px",
+                    marginTop: "22px",
+                    padding: "13px 16px",
+                    border: "none",
+                    borderRadius: "10px",
+                    background: "#087638",
+                    color: "#ffffff",
+                    fontWeight: 800,
+                    cursor: selectedProduct.stock <= 0 ? "not-allowed" : "pointer",
+                    opacity: selectedProduct.stock <= 0 ? .5 : 1
+                  }}
+                >
+                  <Plus size={18} />
+                  {selectedProduct.stock <= 0 ? "Producto agotado" : "Agregar al carrito"}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
       )}
 
       {showCart && (
@@ -977,7 +1245,7 @@ export default function ProductCatalog({
                     marginTop: "15px",
                     border: "none",
                     borderRadius: "10px",
-                    background: "#245c3b",
+                    background: "#087638",
                     color: "white",
                     fontWeight: 700,
                     cursor: "pointer"
