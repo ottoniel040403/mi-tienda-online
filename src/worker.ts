@@ -2,7 +2,6 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   ADMIN_EMAIL: string;
-  ADMIN_USERNAME?: string;
   ADMIN_PASSWORD: string;
   ADMIN_SESSION_SECRET: string;
 }
@@ -18,8 +17,6 @@ type OrderStatus =
 
 interface AdminSession {
   email: string;
-  username?: string;
-  role?: "owner" | "orders" | "readonly";
   exp: number;
 }
 
@@ -75,6 +72,13 @@ interface OrderRequest {
   paymentMethod: "cash_on_delivery" | "rewards_wallet";
   walletPin: string | null;
   items: OrderItemInput[];
+}
+
+interface LotRow {
+  id: number;
+  product_id: number;
+  available_quantity: number;
+  expiration_date: string | null;
 }
 
 interface MovementInput {
@@ -234,12 +238,10 @@ async function signSession(
 
 async function createSession(
   email: string,
-  secret: string,
-  username = email,
-  role: "owner" | "orders" | "readonly" = "owner"
+  secret: string
 ): Promise<string> {
   const session: AdminSession = {
-    email, username, role,
+    email,
     exp: Date.now() + 7 * 24 * 60 * 60 * 1000
   };
 
@@ -327,111 +329,41 @@ function expiredSessionCookie(): string {
   ].join("; ");
 }
 
-async function ensureAdminUsers(env: Env): Promise<void> {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS admin_users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_salt TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK(role IN ('owner','orders','readonly')),
-    active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )`).run();
-
-  // Migración segura: las cuentas creadas con el algoritmo anterior (210000)
-  // no pueden validarse en Workers. Marcamos su versión y las rehasheamos una
-  // sola vez usando ADMIN_PASSWORD y el límite compatible de 100000.
-  const columns = await env.DB.prepare("PRAGMA table_info(admin_users)").all<{name:string}>();
-  const hasIterations = (columns.results || []).some((column) => column.name === "password_iterations");
-  if (!hasIterations) {
-    await env.DB.prepare(
-      "ALTER TABLE admin_users ADD COLUMN password_iterations INTEGER NOT NULL DEFAULT 210000"
-    ).run();
-  }
-
-  const username = (env.ADMIN_USERNAME || "Ottoniel04").trim();
-  const existing = await env.DB.prepare(
-    "SELECT id, role, password_iterations FROM admin_users WHERE username = ? COLLATE NOCASE"
-  ).bind(username).first<{id:number;role:string;password_iterations:number}>();
-
-  if (!existing && env.ADMIN_PASSWORD) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const hash = await hashAdminPassword(env.ADMIN_PASSWORD, salt);
-    await env.DB.prepare(
-      "INSERT INTO admin_users(username,password_salt,password_hash,role,active,password_iterations) VALUES(?,?,?,'owner',1,100000)"
-    ).bind(username, base64UrlEncode(salt), hash).run();
-  } else if (existing && existing.role === "owner" &&
-             Number(existing.password_iterations || 210000) > 100000 &&
-             env.ADMIN_PASSWORD) {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const hash = await hashAdminPassword(env.ADMIN_PASSWORD, salt);
-    await env.DB.prepare(
-      "UPDATE admin_users SET password_salt=?, password_hash=?, password_iterations=100000 WHERE id=?"
-    ).bind(base64UrlEncode(salt), hash, existing.id).run();
-  }
-}
-
-async function hashAdminPassword(password: string, salt: Uint8Array): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  // Cloudflare/TypeScript requiere que salt sea un ArrayBuffer real,
-  // no un Uint8Array cuyo buffer pueda ser SharedArrayBuffer.
-  const saltBuffer = new ArrayBuffer(salt.byteLength);
-  new Uint8Array(saltBuffer).set(salt);
-  const bits = await crypto.subtle.deriveBits({name:"PBKDF2",salt:saltBuffer,iterations:100000,hash:"SHA-256"}, key, 256);
-  return base64UrlEncode(new Uint8Array(bits));
-}
-
-async function adminLogin(request: Request, env: Env): Promise<Response> {
+async function adminLogin(
+  request: Request,
+  env: Env
+): Promise<Response> {
   const body = await readJson(request);
-  const username = typeof body?.username === "string" ? body.username.trim() : (typeof body?.email === "string" ? body.email.trim() : "");
-  const password = typeof body?.password === "string" ? body.password : "";
-  if (!username || !password) return jsonError("Introduce el usuario y la contraseña.");
-  if (!env.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32) return jsonError("Falta configurar ADMIN_SESSION_SECRET (mínimo 32 caracteres).",500);
-  try {
-    await ensureAdminUsers(env);
-    const user = await env.DB.prepare("SELECT id,username,password_salt,password_hash,role,active FROM admin_users WHERE username = ? COLLATE NOCASE")
-      .bind(username).first<{id:number;username:string;password_salt:string;password_hash:string;role:"owner"|"orders"|"readonly";active:number}>();
-    if (!user || !user.active) return jsonError("Usuario o contraseña incorrectos.",401);
-    const actual = await hashAdminPassword(password, base64UrlDecode(user.password_salt));
-    if (actual !== user.password_hash) return jsonError("Usuario o contraseña incorrectos.",401);
-    const token = await createSession(user.username, env.ADMIN_SESSION_SECRET, user.username, user.role);
-    return json({success:true,message:"Sesión iniciada correctamente."},200,{"Set-Cookie":sessionCookie(token)});
-  } catch (error) {
-    console.error("Error de acceso administrador:",error);
-    return jsonError("No se pudo validar el usuario.",500);
-  }
-}
 
-async function adminUsers(request: Request, env: Env): Promise<Response> {
-  try {
-    await ensureAdminUsers(env);
-    if (request.method === "GET") {
-      const result = await env.DB.prepare("SELECT id,username,role,active,created_at FROM admin_users ORDER BY id").all();
-      return json({success:true,users:result.results ?? []});
-    }
-    if (request.method === "POST") {
-      const body = await readJson(request);
-      if (!body || !validText(body.username,3,40) || !validText(body.password,10,200) || !["orders","readonly"].includes(String(body.role))) return jsonError("Usuario, contraseña (mínimo 10 caracteres) o permiso no válido.");
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      const hash = await hashAdminPassword(body.password as string,salt);
-      await env.DB.prepare("INSERT INTO admin_users(username,password_salt,password_hash,role,active,password_iterations) VALUES(?,?,?,?,1,100000)")
-        .bind((body.username as string).trim(),base64UrlEncode(salt),hash,body.role).run();
-      return json({success:true,message:"Usuario creado."});
-    }
-    const match = new URL(request.url).pathname.match(/^\/api\/admin\/users\/(\d+)$/);
-    if (request.method === "PATCH" && match) {
-      const body = await readJson(request);
-      if (typeof body?.active !== "boolean") return jsonError("Estado de usuario no válido.");
-      const target = await env.DB.prepare("SELECT role FROM admin_users WHERE id=?").bind(Number(match[1])).first<{role:string}>();
-      if (!target || target.role === "owner") return jsonError("No se puede modificar el administrador principal.",403);
-      await env.DB.prepare("UPDATE admin_users SET active=? WHERE id=?").bind(body.active ? 1 : 0,Number(match[1])).run();
-      return json({success:true,message:body.active?"Usuario activado.":"Usuario desactivado."});
-    }
-    return jsonError("Método no permitido.",405);
-  } catch (error) {
-    const message = String(error);
-    return jsonError(message.includes("UNIQUE") ? "Ese usuario ya existe." : "No se pudo gestionar los usuarios.",500);
-  }
+  if (
+    !body ||
+    typeof body.email !== "string" ||
+    typeof body.password !== "string"
+  ) return jsonError("Introduce el correo y la contraseña.");
+
+  if (
+    !env.ADMIN_EMAIL ||
+    !env.ADMIN_PASSWORD ||
+    !env.ADMIN_SESSION_SECRET ||
+    env.ADMIN_SESSION_SECRET.length < 32
+  ) return jsonError("La configuración del administrador está incompleta.", 500);
+
+  if (
+    body.email.trim().toLowerCase() !==
+      env.ADMIN_EMAIL.trim().toLowerCase() ||
+    body.password !== env.ADMIN_PASSWORD
+  ) return jsonError("Correo o contraseña incorrectos.", 401);
+
+  const token = await createSession(
+    env.ADMIN_EMAIL,
+    env.ADMIN_SESSION_SECRET
+  );
+
+  return json(
+    { success: true, message: "Sesión iniciada correctamente." },
+    200,
+    { "Set-Cookie": sessionCookie(token) }
+  );
 }
 
 function adminLogout(): Response {
@@ -974,26 +906,93 @@ async function createOrder(
   env: Env
 ): Promise<Response> {
   const order = await readOrderRequest(request);
-  if (!order) return jsonError("Los datos del pedido no son válidos.");
+
+  if (!order) {
+    return jsonError("Los datos del pedido no son válidos.");
+  }
 
   try {
     const products: ProductRow[] = [];
+
     for (const item of order.items) {
       const product = await getProduct(env, item.productId);
+
       if (!product || !product.active) {
         return jsonError("Uno de los productos ya no está disponible.", 409);
       }
+
       if (product.stock < item.quantity) {
-        return jsonError(`No hay existencias suficientes de ${product.name}.`, 409);
+        return jsonError(
+          `No hay existencias suficientes de ${product.name}.`,
+          409
+        );
       }
+
       products.push(product);
     }
 
+    const allocations = new Map<
+      number,
+      Array<{ lotId: number; quantity: number }>
+    >();
 
-    const subtotalCents = order.items.reduce((sum, item) => {
+    for (const item of order.items) {
       const product = products.find(p => p.id === item.productId)!;
-      return sum + product.price_cents * item.quantity;
-    }, 0);
+
+      const lotResult = await env.DB.prepare(`
+        SELECT id, product_id, available_quantity, expiration_date
+        FROM inventory_lots
+        WHERE product_id = ?
+          AND available_quantity > 0
+          AND status = 'active'
+        ORDER BY
+          CASE WHEN expiration_date IS NULL THEN 1 ELSE 0 END,
+          expiration_date ASC,
+          id ASC
+      `).bind(product.id).all<LotRow>();
+
+      const lots = lotResult.results ?? [];
+      let remaining = item.quantity;
+
+      const productAllocations: Array<{
+        lotId: number;
+        quantity: number;
+      }> = [];
+
+      for (const lot of lots) {
+        if (remaining <= 0) break;
+
+        const quantity = Math.min(
+          remaining,
+          lot.available_quantity
+        );
+
+        productAllocations.push({
+          lotId: lot.id,
+          quantity
+        });
+
+        remaining -= quantity;
+      }
+
+      if (remaining > 0) {
+        return jsonError(
+          `No hay lotes suficientes para ${product.name}. Contacta con la tienda.`,
+          409
+        );
+      }
+
+      allocations.set(product.id, productAllocations);
+    }
+
+    const subtotalCents = order.items.reduce(
+      (sum, item) => {
+        const product = products.find(p => p.id === item.productId)!;
+        return sum + product.price_cents * item.quantity;
+      },
+      0
+    );
+
     const totalCents = subtotalCents + order.shippingCents;
 
     let payingWalletId: number | null = null;
@@ -1002,17 +1001,17 @@ async function createOrder(
       const phone = normalizeCustomerPhone(order.phone);
       const wallet = await env.DB.prepare(`
         SELECT id, balance_cents, pin_salt, pin_hash,
-          pin_failed_attempts, pin_locked_until, is_blocked
+          pin_failed_attempts, pin_locked_until
         FROM customer_wallets WHERE customer_phone = ?
       `).bind(phone).first<{
         id: number; balance_cents: number; pin_salt: string | null;
         pin_hash: string | null; pin_failed_attempts: number;
-        pin_locked_until: number; is_blocked: number;
+        pin_locked_until: number;
       }>();
+
       if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
-        return jsonError("No existe una billetera aprobada para este teléfono. Solicita su creación al administrador.", 404);
+        return jsonError("No existe una billetera configurada para este teléfono. Crea primero tu PIN.", 404);
       }
-      if (wallet.is_blocked) return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
       const now = Date.now();
       if (wallet.pin_locked_until > now) {
         const seconds = Math.ceil((wallet.pin_locked_until - now) / 1000);
@@ -1030,60 +1029,47 @@ async function createOrder(
           ? "PIN incorrecto. Billetera bloqueada durante 15 minutos."
           : "PIN incorrecto.", 401);
       }
+      await env.DB.prepare(`UPDATE customer_wallets SET pin_failed_attempts = 0, pin_locked_until = 0 WHERE id = ?`).bind(wallet.id).run();
       if (wallet.balance_cents < totalCents) {
-        return jsonError("El saldo de recompensas no alcanza para pagar el total, incluido el envío. Selecciona efectivo al recibir.", 409);
+        return jsonError("El saldo de recompensas no alcanza para pagar el pedido completo. Selecciona efectivo al recibir.", 409);
       }
       payingWalletId = wallet.id;
     }
 
-    const orderNumber = `PED-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+    const orderNumber =
+      `PED-${Date.now()}-${crypto.randomUUID()
+        .replace(/-/g, "")
+        .slice(0, 8).toUpperCase()}`;
+
     const statements: D1PreparedStatement[] = [];
-
-    // El INSERT del pedido actúa como puerta atómica: comprueba saldo y
-    // existencias del producto dentro de la misma transacción D1.
-    let gateSql = `
-      INSERT INTO orders (
-        order_number, customer_name, customer_phone,
-        delivery_address, locality, "references",
-        delivery_notes, preferred_contact, delivery_date,
-        subtotal_cents, shipping_cents, total_cents,
-        payment_method, status, created_at
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', CURRENT_TIMESTAMP
-      WHERE 1 = 1
-    `;
-    const gateBindings: unknown[] = [
-      orderNumber, order.customerName, order.phone, order.address,
-      order.locality, order.references, order.deliveryNotes,
-      order.preferredContact, order.deliveryDate, subtotalCents,
-      order.shippingCents, totalCents,
-      payingWalletId !== null ? 'rewards_wallet' : 'cash_on_delivery'
-    ];
-
-    if (payingWalletId !== null) {
-      gateSql += ` AND EXISTS (
-        SELECT 1 FROM customer_wallets
-        WHERE id = ? AND balance_cents >= ? AND is_blocked = 0
-      )`;
-      gateBindings.push(payingWalletId, totalCents);
-    }
-
-    for (const item of order.items) {
-      gateSql += ` AND EXISTS (
-        SELECT 1 FROM products WHERE id = ? AND active = 1 AND stock >= ?
-      )`;
-      gateBindings.push(item.productId, item.quantity);
-    }
-    statements.push(env.DB.prepare(gateSql).bind(...gateBindings));
 
     if (payingWalletId !== null) {
       statements.push(env.DB.prepare(`
+        INSERT INTO orders (
+          order_number, customer_name, customer_phone,
+          delivery_address, locality, "references",
+          delivery_notes, preferred_contact, delivery_date,
+          subtotal_cents, shipping_cents, total_cents,
+          payment_method, status, created_at
+        )
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          'rewards_wallet', 'new', CURRENT_TIMESTAMP
+        WHERE EXISTS (
+          SELECT 1 FROM customer_wallets
+          WHERE id = ? AND balance_cents >= ?
+        )
+      `).bind(orderNumber, order.customerName, order.phone, order.address,
+        order.locality, order.references, order.deliveryNotes,
+        order.preferredContact, order.deliveryDate, subtotalCents,
+        order.shippingCents, totalCents, payingWalletId, totalCents));
+
+      statements.push(env.DB.prepare(`
         UPDATE customer_wallets
-        SET balance_cents = balance_cents - ?, pin_failed_attempts = 0,
-          pin_locked_until = 0, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND balance_cents >= ? AND is_blocked = 0
+        SET balance_cents = balance_cents - ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND balance_cents >= ?
           AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
       `).bind(totalCents, payingWalletId, totalCents, orderNumber));
+
       statements.push(env.DB.prepare(`
         INSERT INTO reward_transactions (
           wallet_id, order_id, transaction_type, amount_cents, description
@@ -1091,52 +1077,154 @@ async function createOrder(
         SELECT ?, id, 'spent', ?, ? FROM orders WHERE order_number = ?
       `).bind(payingWalletId, -totalCents,
         `Pago del pedido ${orderNumber} con recompensas`, orderNumber));
+    } else {
+      statements.push(env.DB.prepare(`
+        INSERT INTO orders (
+          order_number, customer_name, customer_phone,
+          delivery_address, locality, "references",
+          delivery_notes, preferred_contact, delivery_date,
+          subtotal_cents, shipping_cents, total_cents,
+          payment_method, status, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          'cash_on_delivery', 'new', CURRENT_TIMESTAMP)
+      `).bind(orderNumber, order.customerName, order.phone, order.address,
+        order.locality, order.references, order.deliveryNotes,
+        order.preferredContact, order.deliveryDate, subtotalCents,
+        order.shippingCents, totalCents));
     }
 
     for (const item of order.items) {
       const product = products.find(p => p.id === item.productId)!;
+      const newStock = product.stock - item.quantity;
       const movementNote = `Pedido ${orderNumber}`;
+
       statements.push(env.DB.prepare(`
         INSERT INTO order_items (
-          order_id, product_id, product_name, quantity, unit_price_cents
+          order_id, product_id, product_name,
+          quantity, unit_price_cents
         )
-        SELECT id, ?, ?, ?, ? FROM orders WHERE order_number = ?
-      `).bind(product.id, product.name, item.quantity, product.price_cents, orderNumber));
+        SELECT id, ?, ?, ?, ?
+        FROM orders
+        WHERE order_number = ?
+      `).bind(
+        product.id,
+        product.name,
+        item.quantity,
+        product.price_cents,
+        orderNumber
+      ));
 
       statements.push(env.DB.prepare(`
         UPDATE products
-        SET stock = stock - ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND stock >= ?
+        SET stock = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND stock = ? AND stock >= ?
           AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
-      `).bind(item.quantity, product.id, item.quantity, orderNumber));
+      `).bind(
+        newStock,
+        product.id,
+        product.stock,
+        item.quantity,
+        orderNumber
+      ));
 
       statements.push(env.DB.prepare(`
         INSERT INTO inventory_movements (
-          product_id, movement_type, quantity, previous_stock, new_stock,
-          note, performed_by, created_at
+          product_id, movement_type, quantity,
+          previous_stock, new_stock, note,
+          performed_by, created_at
         )
-        SELECT id, 'sale', ?, stock + ?, stock, ?,
+        SELECT ?, 'sale', ?, ?, ?, ?,
           'online-order', CURRENT_TIMESTAMP
-        FROM products
-        WHERE id = ? AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
-      `).bind(item.quantity, item.quantity, movementNote, product.id, orderNumber));
+        WHERE EXISTS (
+          SELECT 1 FROM products
+          WHERE id = ? AND stock = ?
+        )
+      `).bind(
+        product.id,
+        item.quantity,
+        product.stock,
+        newStock,
+        movementNote,
+        product.id,
+        newStock
+      ));
 
+      for (const allocation of allocations.get(product.id) ?? []) {
+        statements.push(env.DB.prepare(`
+          UPDATE inventory_lots
+          SET available_quantity = available_quantity - ?,
+              status = CASE
+                WHEN available_quantity - ? <= 0
+                THEN 'depleted'
+                ELSE 'active'
+              END
+          WHERE id = ?
+            AND product_id = ?
+            AND status = 'active'
+            AND available_quantity >= ?
+            AND EXISTS (SELECT 1 FROM orders WHERE order_number = ?)
+        `).bind(
+          allocation.quantity,
+                    allocation.quantity,
+          allocation.lotId,
+          product.id,
+          allocation.quantity,
+          orderNumber
+        ));
 
+        statements.push(env.DB.prepare(`
+          INSERT INTO inventory_movement_lots (
+            movement_id, lot_id, quantity
+          )
+          SELECT
+            (SELECT id FROM inventory_movements
+             WHERE product_id = ?
+               AND movement_type = 'sale'
+               AND note = ?
+             ORDER BY id DESC LIMIT 1),
+            ?,
+            ?
+          WHERE EXISTS (
+            SELECT 1 FROM inventory_movements
+            WHERE product_id = ?
+              AND movement_type = 'sale'
+              AND note = ?
+          )
+        `).bind(
+          product.id,
+          movementNote,
+          allocation.lotId,
+          allocation.quantity,
+          product.id,
+          movementNote
+        ));
+      }
     }
 
     const results = await env.DB.batch(statements);
+
     if (results.some(result => !result.success)) {
       console.error("Falló una operación al registrar el pedido.");
-      return jsonError("No se pudo completar el pedido. Comprueba primero si aparece registrado antes de volver a enviarlo.", 500);
+      return jsonError(
+        "No se pudo completar el pedido. Comprueba primero si aparece registrado antes de volver a enviarlo.",
+        500
+      );
     }
 
     const savedOrder = await env.DB.prepare(`
-      SELECT id FROM orders WHERE order_number = ? LIMIT 1
+      SELECT id FROM orders
+      WHERE order_number = ?
+      LIMIT 1
     `).bind(orderNumber).first<{ id: number }>();
+
     if (!savedOrder) {
+      if (payingWalletId !== null) {
+        return jsonError("El saldo cambió y ya no alcanza para pagar el pedido completo. No se registró el pedido; selecciona efectivo al recibir.", 409);
+      }
       return jsonError(
-        "El saldo o las existencias del producto cambiaron antes de confirmar el pedido. No se realizó ningún cobro; revisa el carrito e inténtalo nuevamente.",
-        409
+        "No se pudo confirmar el pedido. Comprueba el panel antes de repetirlo.",
+        500
       );
     }
 
@@ -1153,17 +1241,19 @@ async function createOrder(
     });
   } catch (error) {
     console.error("Error creando pedido:", error);
-    return jsonError("Ocurrió un error al guardar el pedido. Comprueba primero si ya aparece registrado.", 500);
+    return jsonError(
+      "Ocurrió un error al guardar el pedido. Comprueba primero si ya aparece registrado.",
+      500
+    );
   }
 }
-
 async function listAdminOrders(env: Env): Promise<Response> {
   try {
     const result = await env.DB.prepare(`
       SELECT
         id, order_number, customer_name,
-        customer_phone, customer_phone AS phone,
-        delivery_address, delivery_address AS address,
+        customer_phone AS phone,
+        delivery_address AS address,
         locality, "references", delivery_notes,
         preferred_contact, delivery_date,
         subtotal_cents, shipping_cents, total_cents,
@@ -1260,36 +1350,76 @@ async function updateAdminOrderStatus(
         ...savedSettings
       };
 
-      const phone = normalizeCustomerPhone(order.customer_phone);
+      const phone = order.customer_phone.replace(/[^\d+]/g, "");
       if (settings.rewardsEnabled && phone.length >= 7) {
-        await ensureWalletTables(env);
-        // Solo billeteras aprobadas reciben recompensas. No se crean aquí.
+        // Recompensa proporcional exacta: 2% del subtotal, en centavos.
         const rewardCents = Math.floor(order.subtotal_cents * 0.02);
+
         if (rewardCents > 0) {
+          await env.DB.prepare(`
+            INSERT INTO customer_wallets (
+              customer_phone,
+              customer_name
+            )
+            VALUES (?, ?)
+            ON CONFLICT(customer_phone)
+            DO UPDATE SET
+              customer_name = CASE
+                WHEN excluded.customer_name != ''
+                THEN excluded.customer_name
+                ELSE customer_wallets.customer_name
+              END,
+              updated_at = CURRENT_TIMESTAMP
+          `).bind(
+            phone,
+            order.customer_name
+          ).run();
+
           const wallet = await env.DB.prepare(`
-            SELECT id FROM customer_wallets WHERE customer_phone = ? LIMIT 1
+            SELECT id
+            FROM customer_wallets
+            WHERE customer_phone = ?
           `).bind(phone).first<{ id: number }>();
+
           if (wallet) {
-            // El índice único parcial por order_id impide acreditar dos veces
-            // aunque el administrador vuelva a guardar el estado "delivered".
-            await env.DB.batch([
-              env.DB.prepare(`
-                INSERT OR IGNORE INTO reward_transactions (
-                  wallet_id, order_id, transaction_type, amount_cents, description
-                )
-                SELECT ?, id, 'earned', ?, ? FROM orders
-                WHERE id = ? AND status = 'delivered'
-              `).bind(wallet.id, rewardCents,
-                `Recompensa por el pedido #${orderId}`, orderId),
-              env.DB.prepare(`
-                UPDATE customer_wallets
-                SET balance_cents = (
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO reward_transactions (
+                wallet_id,
+                order_id,
+                transaction_type,
+                amount_cents,
+                description
+              )
+              SELECT
+                ?,
+                id,
+                'earned',
+                ?,
+                ?
+              FROM orders
+              WHERE id = ?
+                AND status = 'delivered'
+            `).bind(
+              wallet.id,
+              rewardCents,
+              `Recompensa por el pedido #${orderId}`,
+              orderId
+            ).run();
+
+            await env.DB.prepare(`
+              UPDATE customer_wallets
+              SET
+                balance_cents = (
                   SELECT COALESCE(SUM(amount_cents), 0)
-                  FROM reward_transactions WHERE wallet_id = ?
-                ), updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-              `).bind(wallet.id, wallet.id)
-            ]);
+                  FROM reward_transactions
+                  WHERE wallet_id = ?
+                ),
+                updated_at = CURRENT_TIMESTAMP
+              WHERE id = ?
+            `).bind(
+              wallet.id,
+              wallet.id
+            ).run();
           }
         }
       }
@@ -1489,7 +1619,7 @@ async function registerInventoryMovement(
           SET available_quantity = available_quantity - ?,
               status = CASE
                 WHEN available_quantity - ? <= 0
-                THEN 'closed'
+                THEN 'depleted'
                 ELSE 'active'
               END
           WHERE id = ? AND product_id = ?
@@ -1756,17 +1886,6 @@ async function saveStoreSettings(
 }
 
 async function ensureWalletTables(env: Env): Promise<void> {
-  // La solicitud de billetera consulta store_settings para obtener el WhatsApp
-  // de la tienda. Crear la tabla aquí evita un error 500 si todavía no se
-  // ha abierto/guardado la configuración desde el panel de administración.
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS store_settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      settings_json TEXT NOT NULL,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `).run();
-
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS customer_wallets (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1777,7 +1896,6 @@ async function ensureWalletTables(env: Env): Promise<void> {
       pin_hash TEXT,
       pin_failed_attempts INTEGER NOT NULL DEFAULT 0,
       pin_locked_until INTEGER NOT NULL DEFAULT 0,
-      is_blocked INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
@@ -1788,8 +1906,7 @@ async function ensureWalletTables(env: Env): Promise<void> {
     "ALTER TABLE customer_wallets ADD COLUMN pin_salt TEXT",
     "ALTER TABLE customer_wallets ADD COLUMN pin_hash TEXT",
     "ALTER TABLE customer_wallets ADD COLUMN pin_failed_attempts INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE customer_wallets ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE customer_wallets ADD COLUMN is_blocked INTEGER NOT NULL DEFAULT 0"
+    "ALTER TABLE customer_wallets ADD COLUMN pin_locked_until INTEGER NOT NULL DEFAULT 0"
   ];
   for (const sql of migrations) {
     try { await env.DB.prepare(sql).run(); } catch { /* La columna ya existe. */ }
@@ -1813,19 +1930,6 @@ async function ensureWalletTables(env: Env): Promise<void> {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_reward_order_once
     ON reward_transactions(order_id)
     WHERE transaction_type = 'earned'
-  `).run();
-
-  await env.DB.prepare(`
-    CREATE TABLE IF NOT EXISTS wallet_registration_requests (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      customer_phone TEXT NOT NULL,
-      customer_name TEXT NOT NULL DEFAULT '',
-      pin_salt TEXT NOT NULL,
-      pin_hash TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      reviewed_at TEXT
-    )
   `).run();
 }
 
@@ -1855,9 +1959,7 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
       name: "PBKDF2",
       hash: "SHA-256",
       salt: saltBuffer,
-      // Cloudflare Workers WebCrypto supports PBKDF2 up to 100,000 iterations.
-      // Keep this value identical for wallet registration and PIN verification.
-      iterations: 100000
+      iterations: 120000
     },
     material,
     256
@@ -1866,80 +1968,73 @@ async function hashCustomerPin(pin: string, salt: Uint8Array): Promise<string> {
   return base64UrlEncode(new Uint8Array(bits));
 }
 
-async function requestCustomerWallet(request: Request, env: Env): Promise<Response> {
+async function setupCustomerPin(request: Request, env: Env): Promise<Response> {
   try {
     const body = await readJson(request);
-    if (!body || !validText(body.phone, 7, 40) || !validText(body.customerName, 2, 120) || !validCustomerPin(body.pin)) {
-      return jsonError("Introduce tu nombre, móvil y un PIN de 6 dígitos.");
+
+    if (
+      !body ||
+      typeof body.phone !== "string" ||
+      typeof body.orderNumber !== "string" ||
+      !validCustomerPin(body.pin)
+    ) {
+      return jsonError("Introduce tu móvil, un número de pedido anterior y un PIN de 6 dígitos.");
     }
+
     const phone = normalizeCustomerPhone(body.phone);
-    if (phone.length < 7) return jsonError("El número de móvil no es válido.");
+    const orderNumber = body.orderNumber.trim();
+
+    if (phone.length < 7 || orderNumber.length < 5) {
+      return jsonError("Los datos introducidos no son válidos.");
+    }
+
     await ensureWalletTables(env);
-    const existing = await env.DB.prepare("SELECT id, is_blocked FROM customer_wallets WHERE customer_phone = ?").bind(phone).first<{id:number;is_blocked:number}>();
-    if (existing) return jsonError(existing.is_blocked ? "Ya existe una billetera bloqueada para ese móvil. Contacta con la tienda." : "Ya existe una billetera para ese móvil. Consulta tus recompensas.", 409);
-    const pending = await env.DB.prepare("SELECT id FROM wallet_registration_requests WHERE customer_phone = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(phone).first<{id:number}>();
-    if (pending) return jsonError("Ya tienes una solicitud pendiente de aprobación.", 409);
+
+    const order = await env.DB.prepare(`
+      SELECT customer_phone, customer_name
+      FROM orders
+      WHERE order_number = ?
+    `).bind(orderNumber).first<{
+      customer_phone: string;
+      customer_name: string;
+    }>();
+
+    if (!order || normalizeCustomerPhone(order.customer_phone) !== phone) {
+      return jsonError("No se pudo verificar ese móvil con el pedido.", 403);
+    }
+
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const saltText = base64UrlEncode(salt);
     const pinHash = await hashCustomerPin(body.pin, salt);
-    const result = await env.DB.prepare(`INSERT INTO wallet_registration_requests (customer_phone, customer_name, pin_salt, pin_hash, status) VALUES (?, ?, ?, ?, 'pending')`).bind(phone, body.customerName.trim(), saltText, pinHash).run();
-    const settingsRow = await env.DB.prepare("SELECT settings_json FROM store_settings WHERE id = 1").first<{settings_json:string}>();
-    let whatsapp = "";
-    try { whatsapp = String(settingsRow?.settings_json ? JSON.parse(settingsRow.settings_json).whatsapp || "" : ""); } catch {}
-    const requestId = Number(result.meta?.last_row_id || 0);
-    return json({success:true, requestId, whatsapp, message:"Solicitud enviada. La tienda debe aprobar tu billetera antes de que puedas consultar tu saldo."});
+
+    await env.DB.prepare(`
+      INSERT INTO customer_wallets
+        (customer_phone, customer_name, pin_salt, pin_hash)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(customer_phone) DO UPDATE SET
+        customer_name = CASE
+          WHEN excluded.customer_name != ''
+          THEN excluded.customer_name
+          ELSE customer_wallets.customer_name
+        END,
+        pin_salt = excluded.pin_salt,
+        pin_hash = excluded.pin_hash,
+        pin_failed_attempts = 0,
+        pin_locked_until = 0,
+        updated_at = CURRENT_TIMESTAMP
+    `).bind(phone, order.customer_name, saltText, pinHash).run();
+
+    return json({
+      success: true,
+      message: "PIN creado correctamente. Ya puedes entrar con tu móvil y PIN."
+    });
+
   } catch (error) {
-    console.error("Error solicitando billetera:", error);
-    return jsonError("No se pudo enviar la solicitud de billetera.", 500);
+    console.error("Error configurando PIN de billetera:", error);
+    return jsonError("No se pudo crear el PIN.", 500);
   }
 }
 
-async function listAdminWallets(env: Env): Promise<Response> {
-  try {
-    await ensureWalletTables(env);
-    const requests = await env.DB.prepare(`SELECT id, customer_phone, customer_name, status, created_at, reviewed_at FROM wallet_registration_requests ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 300`).all();
-    const wallets = await env.DB.prepare(`SELECT id, customer_phone, customer_name, balance_cents, is_blocked, created_at, updated_at FROM customer_wallets ORDER BY id DESC LIMIT 500`).all();
-    return json({success:true, requests:requests.results ?? [], wallets:wallets.results ?? []});
-  } catch (error) {
-    console.error("Error listando billeteras:", error);
-    return jsonError("No se pudieron cargar las billeteras.", 500);
-  }
-}
-
-async function reviewWalletRequest(request: Request, env: Env, requestId: number): Promise<Response> {
-  try {
-    const body = await readJson(request);
-    if (!body || (body.action !== "approve" && body.action !== "reject")) return jsonError("Acción no válida.");
-    await ensureWalletTables(env);
-    const pending = await env.DB.prepare("SELECT id, customer_phone, customer_name, pin_salt, pin_hash, status FROM wallet_registration_requests WHERE id = ?").bind(requestId).first<{id:number;customer_phone:string;customer_name:string;pin_salt:string;pin_hash:string;status:string}>();
-    if (!pending) return jsonError("No se encontró la solicitud.", 404);
-    if (pending.status !== "pending") return jsonError("Esta solicitud ya fue revisada.", 409);
-    if (body.action === "approve") {
-      const existing = await env.DB.prepare("SELECT id FROM customer_wallets WHERE customer_phone = ?").bind(pending.customer_phone).first();
-      if (existing) return jsonError("Ya existe una billetera para ese teléfono.", 409);
-      await env.DB.prepare(`INSERT INTO customer_wallets (customer_phone, customer_name, balance_cents, pin_salt, pin_hash, is_blocked) VALUES (?, ?, 0, ?, ?, 0)`).bind(pending.customer_phone, pending.customer_name, pending.pin_salt, pending.pin_hash).run();
-    }
-    await env.DB.prepare("UPDATE wallet_registration_requests SET status = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(body.action === "approve" ? "approved" : "rejected", requestId).run();
-    return json({success:true,message:body.action === "approve" ? "Billetera aprobada." : "Solicitud rechazada."});
-  } catch (error) {
-    console.error("Error revisando solicitud de billetera:", error);
-    return jsonError("No se pudo procesar la solicitud.", 500);
-  }
-}
-
-async function setWalletBlocked(request: Request, env: Env, walletId: number): Promise<Response> {
-  const body = await readJson(request);
-  if (!body || typeof body.blocked !== "boolean") return jsonError("Estado de bloqueo no válido.");
-  try {
-    await ensureWalletTables(env);
-    const result = await env.DB.prepare("UPDATE customer_wallets SET is_blocked = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(body.blocked ? 1 : 0, walletId).run();
-    if ((result.meta?.changes ?? 0) === 0) return jsonError("No se encontró la billetera.", 404);
-    return json({success:true,message:body.blocked ? "Billetera bloqueada." : "Billetera desbloqueada."});
-  } catch (error) {
-    console.error("Error cambiando bloqueo de billetera:", error);
-    return jsonError("No se pudo cambiar el estado de la billetera.", 500);
-  }
-}
 
 async function getCustomerWallet(request: Request, env: Env): Promise<Response> {
   try {
@@ -1954,19 +2049,16 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
 
     const wallet = await env.DB.prepare(`
       SELECT id, customer_name, balance_cents, pin_salt, pin_hash,
-        pin_failed_attempts, pin_locked_until, is_blocked
+        pin_failed_attempts, pin_locked_until
       FROM customer_wallets WHERE customer_phone = ?
     `).bind(phone).first<{
       id:number; customer_name:string; balance_cents:number;
       pin_salt:string|null; pin_hash:string|null;
-      pin_failed_attempts:number; pin_locked_until:number; is_blocked:number;
+      pin_failed_attempts:number; pin_locked_until:number;
     }>();
 
     if (!wallet || !wallet.pin_salt || !wallet.pin_hash) {
-      return jsonError("No existe una billetera aprobada para ese móvil. Solicita su creación al administrador.", 404);
-    }
-    if (wallet.is_blocked) {
-      return jsonError("Tu billetera está bloqueada. Contacta con la tienda.", 403);
+      return jsonError("No existe una billetera configurada para ese móvil. Crea primero tu PIN con un número de pedido.", 404);
     }
 
     const now = Date.now();
@@ -2002,24 +2094,10 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
       description:string; created_at:string;
     }>();
 
-    const customerOrdersResult = await env.DB.prepare(`
-      SELECT id, order_number, status, created_at, total_cents,
-        payment_method, delivery_address, locality
-      FROM orders WHERE customer_phone = ? ORDER BY id DESC LIMIT 100
-    `).bind(phone).all<Record<string, unknown>>();
-
-    const customerOrders = [];
-    for (const order of customerOrdersResult.results ?? []) {
-      const orderItems = await env.DB.prepare(`
-        SELECT product_name, quantity, unit_price_cents
-        FROM order_items WHERE order_id = ? ORDER BY id ASC
-      `).bind(order.id).all<Record<string, unknown>>();
-      customerOrders.push({ ...order, items: orderItems.results ?? [] });
-    }
-
     return json({success:true, wallet:{
-      customerName:wallet.customer_name, balanceCents:wallet.balance_cents, phone
-    }, transactions:result.results ?? [], orders:customerOrders});
+      customerName:wallet.customer_name,
+      balanceCents:wallet.balance_cents
+    }, transactions:result.results ?? []});
   } catch (error) {
     console.error("Error consultando billetera:", error);
     return jsonError("No se pudo consultar la billetera del cliente.", 500);
@@ -2027,55 +2105,33 @@ async function getCustomerWallet(request: Request, env: Env): Promise<Response> 
 }
 
 
-// Publicidad de la página de inicio (metadatos guardados en D1).
-async function listHomepageAds(env: Env, includeInactive = false) {
-  const result = await env.DB.prepare(`
-    SELECT id, title, description, media_url, media_type, link_url, sort_order, active
-    FROM homepage_ads ${includeInactive ? "" : "WHERE active = 1"}
-    ORDER BY sort_order ASC, id DESC
-  `).all();
-  return result.results ?? [];
+async function ensureFaqTable(env: Env): Promise<void> {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS support_faqs (id INTEGER PRIMARY KEY AUTOINCREMENT, question TEXT NOT NULL, answer TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
+  const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM support_faqs").first<{total:number}>();
+  if (!count || count.total === 0) {
+    await env.DB.prepare(`INSERT INTO support_faqs (question, answer, active, sort_order) VALUES       (?,?,1,1),
+      (?,?,1,2),
+      (?,?,1,3),
+      (?,?,1,4),
+      (?,?,1,5),
+      (?,?,1,6),
+      (?,?,1,7),
+      (?,?,1,8),
+      (?,?,1,9),
+      (?,?,1,10),
+      (?,?,1,11),
+      (?,?,1,12),
+      (?,?,1,13),
+      (?,?,1,14),
+      (?,?,1,15),
+      (?,?,1,16)`).bind('¿Cómo puedo hacer un pedido?','Selecciona los productos que deseas comprar, agrégalos al carrito, completa tus datos de contacto y dirección, y confirma tu pedido.', '¿Cuándo llega mi pedido?','Si realizas tu pedido antes de las 4:00 p. m., lo recibirás el mismo día. Si lo haces después de las 4:00 p. m., se entregará al día siguiente.', '¿Cómo puedo pagar mi pedido?','Puedes pagar en efectivo cuando recibas el pedido en tu casa o utilizar el saldo acumulado de tus compras.', '¿Cómo puedo consultar mi saldo acumulado?','Puedes consultar tu saldo entrando en la sección «Mi Billetera» de nuestra tienda e introduciendo el número de teléfono asociado a tu cuenta. Allí podrás ver el saldo disponible que has acumulado con tus compras.', '¿Qué hago si tengo un problema con mi pedido?','Si tienes algún problema con tu pedido, puedes comunicarte con nuestro equipo de soporte desde el botón de atención al cliente de la tienda para recibir ayuda.', '¿Puedo cancelar o modificar un pedido después de confirmarlo?','Si necesitas cancelar o modificar tu pedido, comunícate lo antes posible con nuestro equipo de soporte para que podamos ayudarte antes de que sea preparado o enviado.', '¿Cómo puedo saber si mi pedido fue confirmado?','Una vez que completes tu pedido, recibirás una confirmación con los detalles de tu compra. También puedes consultar el estado de tu pedido desde nuestra tienda.', '¿El saldo acumulado tiene fecha de vencimiento?','El saldo que acumulas con tus compras permanece disponible en tu billetera y nunca vence. Puedes utilizarlo en futuras compras.', '¿Puedo utilizar mi saldo acumulado para pagar todo el pedido?','Sí, puedes utilizar el saldo disponible en tu billetera para pagar el total de tu pedido, siempre que tengas saldo suficiente.', '¿Cómo puedo contactar con atención al cliente?','Puedes comunicarte con atención al cliente mediante el botón de soporte de nuestra tienda o escribiéndonos por WhatsApp.', '¿Qué pasa si un producto aparece agotado?','Si un producto aparece agotado, significa que no tenemos unidades disponibles en ese momento. Puedes volver a consultar más adelante para comprobar si ya está disponible.', '¿Puedo hacer varios pedidos en un mismo día?','Sí, puedes realizar todos los pedidos que necesites durante el día. Cada pedido quedará registrado por separado y recibirás su correspondiente confirmación.', '¿Cómo puedo asegurarme de que mi dirección está correcta?','Antes de confirmar tu pedido, revisa cuidadosamente la dirección que has introducido. Asegúrate de incluir todos los datos necesarios para que podamos entregar tu compra correctamente.', '¿Puedo realizar un pedido desde mi teléfono móvil?','¡Por supuesto! Puedes acceder a Mercado San Luis desde tu teléfono móvil, explorar nuestros productos y realizar tus pedidos de forma fácil y cómoda.', '¿Cómo puedo ver los detalles de mi pedido?','Puedes consultar los detalles y el estado de tu pedido entrando en tu cuenta de Mercado San Luis, desde la sección de pedidos.', '¿Los precios que aparecen en la tienda son los precios finales?','Sí, los precios que aparecen en nuestra tienda son los precios de venta de los productos. Antes de confirmar tu pedido podrás revisar el importe total de tu compra.').run();
+  }
 }
 
-async function handleHomepageAds(request: Request, env: Env, admin: boolean): Promise<Response> {
-  try {
-    const path = new URL(request.url).pathname;
-    const method = request.method.toUpperCase();
-    if (!admin && method === "GET") {
-      return json({ success: true, ads: await listHomepageAds(env, false) }, 200, { "Cache-Control": "public, max-age=60" });
-    }
-    if (admin && method === "GET") return json({ success: true, ads: await listHomepageAds(env, true) });
-    if (admin && method === "POST") {
-      const body = await readJson(request);
-      if (!body || !validText(body.mediaUrl, 8, 2000) || !["image", "video"].includes(String(body.mediaType)) ||
-          (body.title != null && !validText(body.title, 0, 180)) ||
-          (body.description != null && !validText(body.description, 0, 1000)) ||
-          !validInteger(body.sortOrder ?? 0, 0, 100000) || typeof (body.active ?? true) !== "boolean") {
-        return jsonError("Los datos del anuncio no son válidos.");
-      }
-      const result = await env.DB.prepare(`INSERT INTO homepage_ads(title,description,media_url,media_type,link_url,sort_order,active) VALUES(?,?,?,?,?,?,?)`)
-        .bind(typeof body.title === "string" ? body.title.trim().slice(0,180) : null, typeof body.description === "string" ? body.description.trim().slice(0,1000) : null, body.mediaUrl.trim(), body.mediaType, typeof body.linkUrl === "string" ? body.linkUrl.trim().slice(0,1000) || null : null, Number(body.sortOrder ?? 0), body.active === false ? 0 : 1).run();
-      return json({ success: true, id: result.meta.last_row_id, message: "Publicidad guardada." });
-    }
-    const match = path.match(/^\/api\/admin\/ads\/(\d+)$/);
-    if (admin && match && method === "PUT") {
-      const id = Number(match[1]); const body = await readJson(request);
-      if (!body || !validText(body.mediaUrl, 8, 2000) || !["image", "video"].includes(String(body.mediaType)) || !validInteger(body.sortOrder ?? 0, 0, 100000) || typeof body.active !== "boolean") return jsonError("Los datos del anuncio no son válidos.");
-      const result = await env.DB.prepare(`UPDATE homepage_ads SET title=?,description=?,media_url=?,media_type=?,link_url=?,sort_order=?,active=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
-        .bind(typeof body.title === "string" ? body.title.trim().slice(0,180) : null, typeof body.description === "string" ? body.description.trim().slice(0,1000) : null, body.mediaUrl.trim(), body.mediaType, typeof body.linkUrl === "string" ? body.linkUrl.trim().slice(0,1000) || null : null, Number(body.sortOrder ?? 0), body.active ? 1 : 0, id).run();
-      if (!result.meta.changes) return jsonError("No se encontró el anuncio.",404);
-      return json({ success: true, message: "Publicidad actualizada." });
-    }
-    if (admin && match && method === "DELETE") {
-      const result = await env.DB.prepare("DELETE FROM homepage_ads WHERE id=?").bind(Number(match[1])).run();
-      if (!result.meta.changes) return jsonError("No se encontró el anuncio.",404);
-      return json({ success: true, message: "Publicidad eliminada." });
-    }
-    return jsonError("Método no permitido.",405);
-  } catch (error) {
-    console.error("Error gestionando publicidad:", error);
-    return jsonError("No se pudo gestionar la publicidad.",500);
-  }
+async function listPublicFaqs(env: Env): Promise<Response> {
+  await ensureFaqTable(env);
+  const result = await env.DB.prepare("SELECT id, question, answer, active, sort_order FROM support_faqs WHERE active = 1 ORDER BY sort_order, id").all();
+  return json({ success: true, faqs: result.results ?? [] });
 }
 
 async function handleRequest(
@@ -2105,11 +2161,11 @@ async function handleRequest(
 
   if (path === "/api/admin/session" && method === "GET") {
     const session = await getAdminSession(request, env);
-    return json({ success:true, authenticated:Boolean(session), username:session?.username ?? session?.email ?? "", role:session?.role ?? "owner" });
+    return json({
+      success: true,
+      authenticated: Boolean(session)
+    });
   }
-
-  // Publicidad activa para la página de inicio.
-  if (path === "/api/ads" && method === "GET") return handleHomepageAds(request, env, false);
 
   // Productos públicos
   if (path === "/api/products" && method === "GET") {
@@ -2131,20 +2187,18 @@ async function handleRequest(
     return listCategories(env);
   }
 
-  // Solicitud pública de creación de billetera; requiere aprobación del administrador.
-  if (path === "/api/customer/wallet-request" && method === "POST") {
-    return requestCustomerWallet(request, env);
-  }
-
-  // Creación o actualización del PIN de la billetera (ruta de compatibilidad).
+  // Creación o actualización del PIN de la billetera.
   if (path === "/api/customer/pin" && method === "POST") {
-    return requestCustomerWallet(request, env);
+    return setupCustomerPin(request, env);
   }
 
   // Consulta de la billetera: requiere móvil y PIN de seis dígitos.
   if (path === "/api/customer/wallet" && method === "POST") {
     return getCustomerWallet(request, env);
   }
+
+  // Preguntas frecuentes públicas (solo activas)
+  if (path === "/api/faqs" && method === "GET") return listPublicFaqs(env);
 
   // Reservas de clientes
   if (path === "/api/orders" && method === "POST") {
@@ -2153,30 +2207,37 @@ async function handleRequest(
 
   // A partir de aquí se exige sesión de administrador
   const adminSession = await getAdminSession(request, env);
-  if (path.startsWith("/api/admin/") && !adminSession) return jsonError("Debes iniciar sesión como administrador.",401);
-  if ((path === "/api/admin/users" || /^\/api\/admin\/users\/\d+$/.test(path)) && adminSession?.role === "owner") return adminUsers(request,env);
-  if (path.startsWith("/api/admin/") && adminSession?.role !== "owner") {
-    const orderRead = (path === "/api/admin/orders" || path === "/api/admin/products") && method === "GET";
-    const orderWrite = (path === "/api/admin/orders/status" && method === "PATCH") || (/^\/api\/admin\/orders\/\d+\/status$/.test(path) && method === "PATCH");
-    const offlineCreate = path === "/api/admin/orders/offline" && method === "POST";
-    const allowed = adminSession?.role === "orders" ? (orderRead || orderWrite || offlineCreate) : orderRead;
-    if (!allowed) return jsonError("Tu cuenta no tiene permiso para esta sección.",403);
+  if (path.startsWith("/api/admin/") && !adminSession) {
+    return jsonError("Debes iniciar sesión como administrador.", 401);
   }
 
-  // Gestión de publicidad (solo administrador principal).
-  if (path === "/api/admin/ads" || /^\/api\/admin\/ads\/\d+$/.test(path)) return handleHomepageAds(request, env, true);
 
-  // Importación manual de pedidos recibidos por SMS (solo administrador).
-  if (path === "/api/admin/orders/offline" && method === "POST") {
-    return createOrder(request, env);
+  if (path === "/api/admin/faqs" && method === "GET") {
+    await ensureFaqTable(env);
+    const result = await env.DB.prepare("SELECT id, question, answer, active, sort_order FROM support_faqs ORDER BY sort_order, id").all();
+    return json({ success: true, faqs: result.results ?? [] });
   }
-
-  // Gestión administrativa de billeteras y solicitudes.
-  if (path === "/api/admin/wallets" && method === "GET") return listAdminWallets(env);
-  const walletRequestMatch = path.match(/^\/api\/admin\/wallet-requests\/(\d+)$/);
-  if (walletRequestMatch && method === "PATCH") return reviewWalletRequest(request, env, Number(walletRequestMatch[1]));
-  const walletBlockMatch = path.match(/^\/api\/admin\/wallets\/(\d+)\/block$/);
-  if (walletBlockMatch && method === "PATCH") return setWalletBlocked(request, env, Number(walletBlockMatch[1]));
+  if (path === "/api/admin/faqs" && method === "POST") {
+    await ensureFaqTable(env);
+    const body = await readJson(request);
+    if (!body || !validText(body.question, 3, 240) || !validText(body.answer, 1, 2000)) return jsonError("Escribe una pregunta y una respuesta válidas.");
+    const last = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), 0) AS value FROM support_faqs").first<{value:number}>();
+    const result = await env.DB.prepare("INSERT INTO support_faqs (question, answer, active, sort_order) VALUES (?, ?, 1, ?)").bind(body.question.trim(), body.answer.trim(), (last?.value ?? 0) + 1).run();
+    return json({ success: true, id: result.meta.last_row_id, message: "Pregunta frecuente creada." });
+  }
+  const faqMatch = path.match(/^\/api\/admin\/faqs\/(\d+)$/);
+  if (faqMatch && method === "PATCH") {
+    await ensureFaqTable(env);
+    const id = Number(faqMatch[1]); const body = await readJson(request);
+    if (!body) return jsonError("Datos no válidos.");
+    if (body.question !== undefined && !validText(body.question, 3, 240)) return jsonError("La pregunta no es válida.");
+    if (body.answer !== undefined && !validText(body.answer, 1, 2000)) return jsonError("La respuesta no es válida.");
+    if (body.active !== undefined && body.active !== 0 && body.active !== 1) return jsonError("Estado no válido.");
+    const current = await env.DB.prepare("SELECT id FROM support_faqs WHERE id = ?").bind(id).first();
+    if (!current) return jsonError("La pregunta no existe.", 404);
+    await env.DB.prepare("UPDATE support_faqs SET question = COALESCE(?, question), answer = COALESCE(?, answer), active = COALESCE(?, active), updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(typeof body.question === "string" ? body.question.trim() : null, typeof body.answer === "string" ? body.answer.trim() : null, typeof body.active === "number" ? body.active : null, id).run();
+    return json({ success: true, message: "Pregunta frecuente actualizada." });
+  }
 
   // Productos del administrador
   if (path === "/api/admin/products" && method === "GET") {
