@@ -1442,34 +1442,6 @@ export default function Admin() {
     return Object.values(sales).sort((x, y) => y.quantity - x.quantity).slice(0, 5);
   })();
   const periodLabel = statsPeriod === "today" ? "Hoy" : statsPeriod === "week" ? "Últimos 7 días" : "Este mes";
-  const uniqueCustomers = new Set(orders.map(order => (order.customer_phone || order.customer_name || "").trim().toLowerCase()).filter(Boolean)).size;
-  const cancelledOrders = periodOrders.filter(order => order.status === "cancelled").length;
-  const onTheWayOrders = periodOrders.filter(order => ["ready", "assigned", "on_the_way"].includes(order.status)).length;
-  const recentReportOrders = [...periodOrders].sort((a, b) => new Date(b.created_at.replace(" ", "T")).getTime() - new Date(a.created_at.replace(" ", "T")).getTime()).slice(0, 7);
-  const salesLast7Days = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(startOfToday);
-    day.setDate(day.getDate() - (6 - index));
-    const nextDay = new Date(day);
-    nextDay.setDate(nextDay.getDate() + 1);
-    const amount = orders.filter(order => {
-      const date = new Date(order.created_at.replace(" ", "T"));
-      return order.status === "delivered" && date >= day && date < nextDay;
-    }).reduce((sum, order) => sum + (order.subtotal_cents ?? 0), 0) / 100;
-    return { label: day.toLocaleDateString("es", { weekday: "short" }), amount };
-  });
-  const chartMax = Math.max(1, ...salesLast7Days.map(day => day.amount));
-  const chartPoints = salesLast7Days.map((day, index) => `${35 + index * 100},${150 - (day.amount / chartMax) * 115}`).join(" ");
-  const shipmentTotal = deliveredOrders.length + pendingOrders.length + cancelledOrders;
-  const shipmentPercent = (count: number) => shipmentTotal ? `${(count / shipmentTotal) * 100}%` : "0%";
-  const categorySales = (() => {
-    const totals: Record<string, number> = {};
-    deliveredOrders.forEach(order => (order.items ?? []).forEach(item => {
-      const product = products.find(current => current.id === item.product_id);
-      const category = product?.category || "Sin categoría";
-      totals[category] = (totals[category] ?? 0) + item.unit_price_cents * item.quantity;
-    }));
-    return Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  })();
 
   function formatMovementDate(dateValue: string) {
     const date = new Date(dateValue.replace(" ", "T"));
@@ -1724,14 +1696,21 @@ export default function Admin() {
         }
 
         .admin-brand-icon {
-          width: 43px;
-          height: 43px;
+          width: 62px;
+          height: 54px;
           display: grid;
           place-items: center;
-          background: #ffffff;
-          color: #166534;
-          border-radius: 13px;
+          background: transparent;
+          border-radius: 10px;
           flex-shrink: 0;
+          overflow: hidden;
+        }
+
+        .admin-brand-logo {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          display: block;
         }
 
         .admin-nav {
@@ -1881,57 +1860,6 @@ export default function Admin() {
           font-weight: 600;
           cursor: pointer;
         }
-
-        .reports-dashboard { display: grid; gap: 18px; }
-        .reports-heading, .reports-panel-heading { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; }
-        .reports-heading { margin-bottom: 2px; }
-        .reports-heading .admin-section-heading { margin:0 0 5px; }
-        .reports-controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
-        .reports-refresh { display:inline-flex; align-items:center; gap:7px; border:0; border-radius:9px; padding:11px 14px; background:#147b3e; color:#fff; font-weight:700; cursor:pointer; }
-        .reports-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
-        .reports-kpi { position:relative; overflow:hidden; min-height:116px; padding:18px; border:1px solid #dce8df; border-radius:13px; display:flex; flex-direction:column; gap:7px; }
-        .reports-kpi.sales { background:#f0eaff; } .reports-kpi.customers { background:#e8f6fb; } .reports-kpi.products { background:#fff1e8; } .reports-kpi.orders { background:#e9f9ed; }
-        .reports-kpi > span:first-child { color:#526157; font-size:13px; font-weight:650; }
-        .reports-kpi strong { color:#18271d; font-size:27px; line-height:1.15; }
-        .reports-kpi small { color:#68776c; font-size:11px; }
-        .reports-kpi-icon { position:absolute; right:16px; bottom:15px; font-size:31px; font-weight:800; opacity:.48; color:#168647; }
-        .reports-main-grid { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(270px,.85fr); gap:16px; align-items:stretch; }
-        .reports-panel { min-width:0; background:#fff; border:1px solid #dce6de; border-radius:13px; padding:18px; box-shadow:0 3px 12px rgba(16,48,30,.045); }
-        .reports-panel-heading { margin-bottom:15px; }
-        .reports-panel-heading h3 { margin:0 0 4px; color:#17291d; font-size:17px; }
-        .reports-panel-heading p { margin:0; color:#718076; font-size:12px; }
-        .reports-tag { background:#f1f5f2; color:#4a5a4e; border-radius:20px; padding:6px 10px; font-size:11px; font-weight:700; }
-        .reports-chart-wrap { width:100%; padding:5px 0 0; }
-        .reports-chart { width:100%; height:auto; overflow:visible; }
-        .reports-chart-labels { display:grid; grid-template-columns:repeat(7,1fr); padding:0 2%; color:#657368; text-align:center; font-size:11px; text-transform:capitalize; }
-        .reports-chart-summary { display:flex; align-items:baseline; gap:9px; border-top:1px solid #edf1ee; margin-top:12px; padding-top:12px; }
-        .reports-chart-summary strong { color:#126b36; font-size:20px; } .reports-chart-summary span { color:#718076; font-size:11px; }
-        .reports-donut-area { display:grid; place-items:center; padding:12px 0 17px; }
-        .reports-donut { width:154px; height:154px; border-radius:50%; display:grid; place-items:center; }
-        .reports-donut > div { width:108px; height:108px; border-radius:50%; background:#fff; display:flex; flex-direction:column; justify-content:center; align-items:center; }
-        .reports-donut strong { font-size:25px; color:#18271d; } .reports-donut small { font-size:11px; color:#738076; }
-        .reports-legend { display:grid; grid-template-columns:1fr 1fr; gap:10px 8px; font-size:11px; color:#59675d; }
-        .reports-legend span { display:flex; align-items:center; gap:6px; } .reports-legend b { margin-left:auto; color:#1e2d22; }
-        .reports-legend i { width:9px; height:9px; border-radius:2px; flex-shrink:0; } .reports-legend .green {background:#159447}.reports-legend .yellow {background:#eabf19}.reports-legend .cyan {background:#16b8c5}.reports-legend .red {background:#dc4545}
-        .reports-recent-panel, .reports-overview-panel { min-height:240px; }
-        .reports-text-button { border:0; background:transparent; color:#13763c; font-size:12px; font-weight:750; cursor:pointer; }
-        .reports-table-wrap { width:100%; overflow-x:auto; }
-        .reports-table { width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px; }
-        .reports-table th { padding:10px 9px; text-align:left; background:#e9f8ee; color:#244c32; font-weight:750; }
-        .reports-table td { padding:11px 9px; border-bottom:1px solid #edf1ee; color:#3f4d43; }
-        .reports-status { display:inline-block; padding:4px 8px; border-radius:20px; font-size:10px; font-weight:700; }
-        .reports-status.done { background:#dcfce7;color:#16713b }.reports-status.cancel {background:#fee2e2;color:#b42323}.reports-status.waiting {background:#fff4d4;color:#916c08}
-        .reports-bars { display:grid; gap:15px; margin:12px 0 18px; }
-        .reports-bar-row > div:first-child { display:flex; justify-content:space-between; gap:10px; margin-bottom:6px; font-size:12px; }
-        .reports-bar-row strong { color:#405347; font-size:11px; }
-        .reports-bar-track { height:10px; background:#edf1ee; border-radius:20px; overflow:hidden; }
-        .reports-bar-track i { display:block; height:100%; border-radius:20px; }
-        .reports-profit { display:grid; grid-template-columns:1fr 1fr; gap:10px; border-top:1px solid #edf1ee; padding-top:13px; }
-        .reports-profit div { display:grid; gap:5px; } .reports-profit span { color:#718076; font-size:11px; }.reports-profit strong { color:#126b36; font-size:16px; }
-        .reports-empty { color:#718076; background:#f8faf8; border-radius:9px; padding:18px; font-size:13px; }
-        .reports-footnote { color:#718076; font-size:11px; margin:0; }
-        @media (max-width: 1050px) { .reports-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .reports-main-grid { grid-template-columns:1fr; } }
-        @media (max-width: 520px) { .reports-kpis { grid-template-columns:1fr 1fr; gap:9px; } .reports-kpi { padding:13px; min-height:105px; } .reports-kpi strong { font-size:21px; } .reports-kpi-icon { font-size:24px; right:10px; bottom:10px; } .reports-panel { padding:13px; } .reports-profit { grid-template-columns:1fr 1fr; } }
 
         /* Visual refresh: stronger contrast, clearer hierarchy and tighter spacing. */
         .admin-shell {
@@ -2150,7 +2078,11 @@ export default function Admin() {
       <aside className={`admin-sidebar ${sidebarOpen ? "open" : ""}`}>
         <div className="admin-brand">
           <div className="admin-brand-icon">
-            <Package size={25} />
+            <img
+              className="admin-brand-logo"
+              src="/mercado-san-luis-logo.png"
+              alt="Logo de Mercado San Luis"
+            />
           </div>
 
           <div>
@@ -2159,7 +2091,7 @@ export default function Admin() {
               fontSize: "17px",
               letterSpacing: ".2px"
             }}>
-              Mi Tienda
+              Mercado San Luis
             </strong>
 
             <span style={{
@@ -4247,66 +4179,99 @@ export default function Admin() {
         )}
 
        {activeSection === "reports" && (
-          <div className="reports-dashboard">
-            <div className="reports-heading">
+          <section style={cardStyle}>
+            <div className="admin-action-row">
               <div>
-                <h2 className="admin-section-heading">Panel de estadísticas</h2>
-                <p className="admin-muted">Vista general del rendimiento de Mercado San Luis · {periodLabel}</p>
+                <h2 className="admin-section-heading">
+                  Reportes y estadísticas
+                </h2>
+                <p className="admin-muted">
+                  Consulta las ventas, los costes, las ganancias y los productos más vendidos.
+                </p>
               </div>
-              <div className="reports-controls">
-                <select aria-label="Periodo del reporte" value={statsPeriod}
-                  onChange={event => setStatsPeriod(event.target.value as "today" | "week" | "month")}
-                  style={{ ...inputStyle, width: "auto", minWidth: "155px", marginTop: 0 }}>
-                  <option value="today">Hoy</option><option value="week">Últimos 7 días</option><option value="month">Este mes</option>
-                </select>
-                <button type="button" className="reports-refresh" onClick={() => { void loadOrders(); void loadProducts(); }}> <RefreshCw size={15}/> Actualizar</button>
-              </div>
+
+              <select
+                aria-label="Periodo del reporte"
+                value={statsPeriod}
+                onChange={event =>
+                  setStatsPeriod(event.target.value as "today" | "week" | "month")
+                }
+                style={{
+                  ...inputStyle,
+                  width: "auto",
+                  minWidth: "150px",
+                  marginTop: 0
+                }}
+              >
+                <option value="today">Hoy</option>
+                <option value="week">Últimos 7 días</option>
+                <option value="month">Este mes</option>
+              </select>
             </div>
 
-            <div className="reports-kpis">
-              <article className="reports-kpi sales"><span>Ventas realizadas</span><strong>{formatMoney(totalSales)}</strong><small>{deliveredOrders.length} pedidos entregados</small><span className="reports-kpi-icon">↗</span></article>
-              <article className="reports-kpi customers"><span>Clientes registrados</span><strong>{uniqueCustomers.toLocaleString("es")}</strong><small>Clientes con pedidos</small><span className="reports-kpi-icon">♙</span></article>
-              <article className="reports-kpi products"><span>Productos activos</span><strong>{activeProducts.length.toLocaleString("es")}</strong><small>{lowStockProducts.length} con stock bajo</small><span className="reports-kpi-icon">▤</span></article>
-              <article className="reports-kpi orders"><span>Pedidos recibidos</span><strong>{periodOrders.length.toLocaleString("es")}</strong><small>{pendingOrders.length} pendientes</small><span className="reports-kpi-icon">▣</span></article>
+            <div className="admin-stat-grid" style={{ marginTop: "18px" }}>
+              {[
+                { label: "Ventas realizadas", value: formatMoney(totalSales) },
+                { label: "Pedidos entregados", value: deliveredOrders.length },
+                { label: "Pedidos pendientes", value: pendingOrders.length },
+                { label: "Costes estimados", value: formatMoney(estimatedCosts) },
+                { label: "Ganancia estimada", value: formatMoney(estimatedProfit) },
+                { label: "Pedidos recibidos", value: periodOrders.length }
+              ].map(item => (
+                <div className="admin-stat-card" key={item.label}>
+                  <p>{item.label}</p>
+                  <strong>{item.value}</strong>
+                </div>
+              ))}
             </div>
 
-            <div className="reports-main-grid">
-              <section className="reports-panel reports-sales-panel">
-                <div className="reports-panel-heading"><div><h3>Estadísticas de ventas</h3><p>Ventas entregadas · últimos 7 días</p></div><span className="reports-tag">Diario</span></div>
-                {salesLast7Days.some(day => day.amount > 0) ? <>
-                  <div className="reports-chart-wrap">
-                    <svg className="reports-chart" viewBox="0 0 670 190" role="img" aria-label="Gráfico de ventas de los últimos siete días">
-                      {[35, 73, 111, 150].map(y => <line key={y} x1="30" x2="640" y1={y} y2={y} stroke="#e4ece6" strokeDasharray="4 5"/>)}
-                      <polygon points={`35,150 ${chartPoints} 635,150`} fill="url(#salesGradient)"/>
-                      <polyline points={chartPoints} fill="none" stroke="#159447" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
-                      {salesLast7Days.map((day, index) => <circle key={day.label + index} cx={35 + index * 100} cy={150 - (day.amount / chartMax) * 115} r="4.5" fill="#159447" stroke="#fff" strokeWidth="2"/>)}
-                      <defs><linearGradient id="salesGradient" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#25b65d" stopOpacity=".35"/><stop offset="100%" stopColor="#25b65d" stopOpacity=".02"/></linearGradient></defs>
-                    </svg>
-                    <div className="reports-chart-labels">{salesLast7Days.map((day, index) => <span key={day.label + index}>{day.label}</span>)}</div>
+            <h3 style={{
+              color: "#14532d",
+              margin: "24px 0 12px",
+              fontSize: "16px"
+            }}>
+              Productos más vendidos
+            </h3>
+
+            {topProducts.length === 0 ? (
+              <p className="admin-muted">
+                Todavía no hay pedidos entregados en este periodo.
+              </p>
+            ) : (
+              <div style={{ display: "grid", gap: "8px" }}>
+                {topProducts.map((item, index) => (
+                  <div
+                    key={item.name}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                      padding: "10px 12px",
+                      background: "#f9fafb",
+                      border: "1px solid #e5e7eb",
+                      borderRadius: "9px"
+                    }}
+                  >
+                    <span>{index + 1}. {item.name}</span>
+                    <strong style={{
+                      color: "#166534",
+                      whiteSpace: "nowrap"
+                    }}>
+                      {item.quantity} vendidos
+                    </strong>
                   </div>
-                  <div className="reports-chart-summary"><strong>{formatMoney(salesLast7Days.reduce((sum, day) => sum + day.amount, 0) * 100)}</strong><span>Ventas entregadas en los últimos 7 días</span></div>
-                </> : <p className="reports-empty">Todavía no hay ventas entregadas para mostrar en el gráfico.</p>}
-              </section>
+                ))}
+              </div>
+            )}
 
-              <section className="reports-panel reports-shipment-panel">
-                <div className="reports-panel-heading"><div><h3>Estado de los pedidos</h3><p>Distribución del periodo</p></div><span className="reports-tag">{periodLabel}</span></div>
-                <div className="reports-donut-area"><div className="reports-donut" style={{ background: `conic-gradient(#159447 0 ${shipmentPercent(deliveredOrders.length)}, #eabf19 ${shipmentPercent(deliveredOrders.length)} ${shipmentPercent(deliveredOrders.length + pendingOrders.length)}, #16b8c5 ${shipmentPercent(deliveredOrders.length + pendingOrders.length)} ${shipmentPercent(deliveredOrders.length + pendingOrders.length + onTheWayOrders)}, #dc4545 ${shipmentPercent(deliveredOrders.length + pendingOrders.length + onTheWayOrders)} 100%)` }}><div><strong>{periodOrders.length}</strong><small>pedidos</small></div></div></div>
-                <div className="reports-legend"><span><i className="green"/>Entregados <b>{deliveredOrders.length}</b></span><span><i className="yellow"/>Pendientes <b>{pendingOrders.length}</b></span><span><i className="cyan"/>En reparto <b>{onTheWayOrders}</b></span><span><i className="red"/>Cancelados <b>{cancelledOrders}</b></span></div>
-              </section>
-
-              <section className="reports-panel reports-recent-panel">
-                <div className="reports-panel-heading"><div><h3>Pedidos recientes</h3><p>Últimos pedidos recibidos en el periodo</p></div><button type="button" className="reports-text-button" onClick={() => selectSection("orders")}>Ver todos →</button></div>
-                {recentReportOrders.length ? <div className="reports-table-wrap"><table className="reports-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead><tbody>{recentReportOrders.map(order => <tr key={order.id}><td>#{order.order_number || order.id}</td><td>{order.customer_name}</td><td>{new Date(order.created_at.replace(" ", "T")).toLocaleDateString("es")}</td><td>{formatMoney(order.total_cents)}</td><td><span className={`reports-status ${order.status === "delivered" ? "done" : order.status === "cancelled" ? "cancel" : "waiting"}`}>{orderStatusLabels[order.status] ?? order.status}</span></td></tr>)}</tbody></table></div> : <p className="reports-empty">No hay pedidos registrados en este periodo.</p>}
-              </section>
-
-              <section className="reports-panel reports-overview-panel">
-                <div className="reports-panel-heading"><div><h3>Resumen de ventas</h3><p>Importe vendido por categoría</p></div></div>
-                {categorySales.length ? <div className="reports-bars">{categorySales.map(([name, amount], index) => { const max = categorySales[0][1] || 1; return <div className="reports-bar-row" key={name}><div><span>{name}</span><strong>{formatMoney(amount)}</strong></div><div className="reports-bar-track"><i style={{ width: `${Math.max(3, amount / max * 100)}%`, background: ["#159447", "#eabf19", "#17b7c5", "#8a72d6", "#e36b48"][index] }}/></div></div>; })}</div> : <p className="reports-empty">Aún no hay ventas por categoría.</p>}
-                <div className="reports-profit"><div><span>Costes estimados</span><strong>{formatMoney(estimatedCosts)}</strong></div><div><span>Ganancia estimada</span><strong>{formatMoney(estimatedProfit)}</strong></div></div>
-              </section>
-            </div>
-            <p className="reports-footnote">Los costes y la ganancia son estimados según el coste actual de los productos. No incluyen gastos generales ni reparto. Los clientes se cuentan por teléfono o nombre único entre los pedidos cargados.</p>
-          </div>
+            <p className="admin-muted" style={{
+              marginTop: "16px",
+              fontSize: "12px"
+            }}>
+              Los costes y la ganancia son estimados usando el coste actual
+              de cada producto. No incluyen gastos generales ni reparto.
+            </p>
+          </section>
         )}
         {activeSection === "settings" && (
           <section style={cardStyle}>
