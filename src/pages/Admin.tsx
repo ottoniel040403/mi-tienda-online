@@ -29,7 +29,8 @@ type AdminSection =
   | "reports"
   | "settings"
   | "users"
-  | "ads";
+  | "ads"
+  | "support";
 
 interface SessionResponse {
   success: boolean;
@@ -102,6 +103,8 @@ interface MutationResponse {
 interface CategoryForm {
   name: string;
 }
+
+interface FAQItem { id: number; question: string; answer: string; active: number; sort_order: number; }
 
 interface HomepageAd {
   id: number; title: string | null; description: string | null; media_url: string;
@@ -369,6 +372,12 @@ export default function Admin() {
   const [newAdminRole,setNewAdminRole]=useState<"orders"|"readonly">("orders");
   const [adminUsers,setAdminUsers]=useState<Array<{id:number;username:string;role:string;active:number;created_at:string}>>([]);
   const [savingAdminUser,setSavingAdminUser]=useState(false);
+  const [faqs, setFaqs] = useState<FAQItem[]>([]);
+  const [faqQuestion, setFaqQuestion] = useState("");
+  const [faqAnswer, setFaqAnswer] = useState("");
+  const [editingFaqId, setEditingFaqId] = useState<number | null>(null);
+  const [savingFaq, setSavingFaq] = useState(false);
+  const [loadingFaqs, setLoadingFaqs] = useState(false);
   const [ads, setAds] = useState<HomepageAd[]>([]);
   const [loadingAds, setLoadingAds] = useState(false);
   const [savingAd, setSavingAd] = useState(false);
@@ -476,9 +485,46 @@ export default function Admin() {
  useEffect(() => {
     if (authenticated) {
       void loadOrders();
-      if (adminRole === "owner") { void loadProducts(); void loadMovements(); void loadSettings(); void loadWallets(); void loadAdminUsers(); void loadAds(); }
+      if (adminRole === "owner") { void loadProducts(); void loadMovements(); void loadSettings(); void loadWallets(); void loadAdminUsers(); void loadAds(); void loadFaqs(); }
     }
   }, [authenticated, adminRole]);
+
+
+  async function loadFaqs() {
+    setLoadingFaqs(true);
+    try {
+      const response = await fetch("/api/admin/faqs", { credentials: "same-origin" });
+      const data = await response.json() as { success: boolean; faqs?: FAQItem[]; error?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "No se pudieron cargar las preguntas.");
+      setFaqs(data.faqs ?? []);
+    } catch (err) { setError(err instanceof Error ? err.message : "Error cargando preguntas."); }
+    finally { setLoadingFaqs(false); }
+  }
+
+  async function saveFaq(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingFaq(true);
+    try {
+      const response = await fetch(editingFaqId ? `/api/admin/faqs/${editingFaqId}` : "/api/admin/faqs", {
+        method: editingFaqId ? "PATCH" : "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: faqQuestion.trim(), answer: faqAnswer.trim() })
+      });
+      const data = await response.json() as { success: boolean; error?: string; message?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "No se pudo guardar la pregunta.");
+      setNotice(data.message || "Pregunta guardada."); setFaqQuestion(""); setFaqAnswer(""); setEditingFaqId(null); await loadFaqs();
+    } catch (err) { setError(err instanceof Error ? err.message : "Error guardando pregunta."); }
+    finally { setSavingFaq(false); }
+  }
+
+  async function toggleFaq(faq: FAQItem) {
+    try {
+      const response = await fetch(`/api/admin/faqs/${faq.id}`, { method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: faq.active ? 0 : 1 }) });
+      const data = await response.json() as { success: boolean; error?: string; message?: string };
+      if (!response.ok || !data.success) throw new Error(data.error || "No se pudo actualizar la pregunta.");
+      setNotice(data.message || "Pregunta actualizada."); await loadFaqs();
+    } catch (err) { setError(err instanceof Error ? err.message : "Error actualizando pregunta."); }
+  }
 
   async function loadAds() {
     setLoadingAds(true);
@@ -1553,6 +1599,7 @@ export default function Admin() {
       soon: true
     },
     { id:"ads" as const, label:"Publicidad de inicio", icon:ImageIcon },
+    { id:"support" as const, label:"Soporte", icon:Users },
     { id:"users" as const, label:"Gestionar usuarios", icon:Users }
   ];
 
@@ -1568,7 +1615,8 @@ export default function Admin() {
     reports: "Reportes",
     settings: "Configuración",
     users: "Gestionar usuarios",
-    ads: "Publicidad de inicio"
+    ads: "Publicidad de inicio",
+    support: "Soporte y preguntas frecuentes"
   };
 
   function selectSection(section: AdminSection) {
@@ -2393,6 +2441,37 @@ export default function Admin() {
         </section>
         <section style={cardStyle}><div className="admin-action-row"><h2 className="admin-section-heading">Usuarios autorizados</h2><button type="button" className="admin-secondary-button" onClick={loadAdminUsers}>Actualizar</button></div>
           {adminUsers.map(user=><div key={user.id} style={{padding:"12px 0",borderTop:"1px solid #e5e7eb",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap"}}><div><strong>{user.username}</strong><div className="admin-muted">{user.role==="owner"?"Administrador principal":user.role==="orders"?"Pedidos":"Solo lectura"} · {user.active?"Activo":"Desactivado"}</div></div>{user.role!=="owner"&&<button type="button" className={user.active?"admin-danger-button":"admin-secondary-button"} onClick={async()=>{const r=await fetch(`/api/admin/users/${user.id}`,{method:"PATCH",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({active:!user.active})});const d: any=await r.json();if(!r.ok||!d.success){setError(d.error||"No se pudo cambiar el usuario.");return;}setNotice(d.message||"Usuario actualizado.");await loadAdminUsers();}}>{user.active?"Desactivar":"Activar"}</button>}</div>)}
+        </section>
+      </section>
+    )}
+
+
+    {activeSection === "support" && adminRole === "owner" && (
+      <section style={{ display: "grid", gap: 18 }}>
+        <section style={cardStyle}>
+          <h2 className="admin-section-heading">{editingFaqId ? "Editar pregunta frecuente" : "Crear pregunta frecuente"}</h2>
+          <p className="admin-muted">Las preguntas activas aparecen en el soporte de la tienda. Puedes desactivarlas sin borrarlas y volver a publicarlas cuando quieras.</p>
+          <form onSubmit={saveFaq} style={{ display: "grid", gap: 12, maxWidth: 720 }}>
+            <label style={labelStyle}>Pregunta<input required maxLength={240} value={faqQuestion} onChange={e => setFaqQuestion(e.target.value)} style={inputStyle} placeholder="Escribe la pregunta" /></label>
+            <label style={labelStyle}>Respuesta<textarea required maxLength={2000} rows={4} value={faqAnswer} onChange={e => setFaqAnswer(e.target.value)} style={inputStyle} placeholder="Escribe la respuesta" /></label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="submit" disabled={savingFaq} style={primaryButton}>{savingFaq ? "Guardando..." : editingFaqId ? "Guardar cambios" : "Crear pregunta"}</button>
+              {editingFaqId && <button type="button" className="admin-secondary-button" onClick={() => { setEditingFaqId(null); setFaqQuestion(""); setFaqAnswer(""); }}>Cancelar edición</button>}
+            </div>
+          </form>
+        </section>
+        <section style={cardStyle}>
+          <div className="admin-action-row"><h2 className="admin-section-heading">Preguntas frecuentes</h2><button type="button" className="admin-secondary-button" onClick={loadFaqs}>Actualizar</button></div>
+          {loadingFaqs ? <p className="admin-muted">Cargando preguntas...</p> : faqs.length === 0 ? <p className="admin-muted">Todavía no hay preguntas guardadas.</p> : faqs.map(faq => (
+            <article key={faq.id} style={{ borderTop: "1px solid #e5e7eb", padding: "14px 0", display: "grid", gap: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}><strong>{faq.question}</strong><span style={{ fontSize: 12, fontWeight: 700, color: faq.active ? "#166534" : "#991b1b" }}>{faq.active ? "Activa" : "Desactivada"}</span></div>
+              <p className="admin-muted" style={{ margin: 0, whiteSpace: "pre-wrap" }}>{faq.answer}</p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" className="admin-secondary-button" onClick={() => { setEditingFaqId(faq.id); setFaqQuestion(faq.question); setFaqAnswer(faq.answer); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Editar</button>
+                <button type="button" className={faq.active ? "admin-danger-button" : "admin-secondary-button"} onClick={() => toggleFaq(faq)}>{faq.active ? "Desactivar" : "Activar"}</button>
+              </div>
+            </article>
+          ))}
         </section>
       </section>
     )}
