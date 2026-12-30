@@ -37,7 +37,7 @@ export default function Home() {
   useEffect(() => {
     if (!supportOpen || supportFaqs.length) return;
     let active = true; setSupportLoading(true);
-    fetch("/api/faqs", { credentials: "same-origin" }).then(async response => await response.json() as {success?:boolean;faqs?:Array<{id:number;question:string;answer:string}>}).then(data => { if (active && data.success) setSupportFaqs(data.faqs ?? []); }).catch(() => { if (active) setSupportFaqs([]); }).finally(() => { if (active) setSupportLoading(false); });
+    fetch("/api/faqs", { credentials: "same-origin" }).then(response => response.json()).then((data: {success?:boolean;faqs?:Array<{id:number;question:string;answer:string}>}) => { if (active && data.success) setSupportFaqs(data.faqs ?? []); }).catch(() => { if (active) setSupportFaqs([]); }).finally(() => { if (active) setSupportLoading(false); });
     return () => { active = false; };
   }, [supportOpen, supportFaqs.length]);
 
